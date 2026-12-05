@@ -244,12 +244,15 @@ gateway:
   # 可选生图独立响应头超时；省略/null沿用OpenAI配置，0禁用。API Key/原生OAuth适用，插件自行控制超时。
   # Does not change streaming data-interval timeouts after response headers arrive.
   # image_response_header_timeout: 600
-  # Opt out of the fixed 10-minute account cooldown for persistent OpenAI transport failures (DNS/proxy/network).
+  # Opt out of OpenAI gateway transport cooldowns (30 seconds for network reachability, 10 minutes for rejected proxy credentials).
   # Env: GATEWAY_DISABLE_OPENAI_TRANSPORT_ERROR_COOLDOWN=true; default false retains protection.
   # Errors/Ops and bounded request failover remain; HTTP 401/403/429, quota/model limits,
   # stream timeouts and token-refresh cooldowns are unchanged. Existing cooldowns and admin pauses are not cleared.
   # With shared egress still broken, later requests retry it: this does not repair DNS/proxies or guarantee faster models.
   disable_openai_transport_error_cooldown: false
+  # Opt in only if duplicate upstream charges on a connection-reset replay are acceptable.
+  # Does not disable the existing account failover policy.
+  openai_connection_reset_retry_enabled: false
   # Grok text Responses first-byte timeout (seconds, 0=disabled; default 120)
   # Grok 文本 Responses 首字节超时时间（秒，0=禁用；默认 120）
   grok_response_header_timeout: 120
@@ -553,6 +556,15 @@ gateway:
   # Concurrency slot expiration time (minutes)
   # 并发槽位过期时间（分钟）
   concurrency_slot_ttl_minutes: 30
+  # On Antigravity Gemini Chat Completions and Responses streams, let the upstream decide
+  # whether to return thought summaries. Long silent thinking periods may hit the stream timeout.
+  # 让上游决定是否返回思考摘要。长时间没有数据的思考阶段可能触发流超时。
+  # Env: GATEWAY_ANTIGRAVITY_GEMINI_OMIT_INCLUDE_THOUGHTS
+  antigravity_gemini_omit_include_thoughts: false
+  # Antigravity cooldown (minutes) after a 429 that carries no reset time.
+  # GATEWAY_ANTIGRAVITY_FALLBACK_COOLDOWN_SECONDS, when set to a positive value, overrides it in seconds.
+  # Antigravity 上游 429 未带重置时间时的冷却分钟数；环境变量 GATEWAY_ANTIGRAVITY_FALLBACK_COOLDOWN_SECONDS 为正数时按秒覆盖。
+  antigravity_fallback_cooldown_minutes: 1
   # Stream data interval timeout (seconds), 0=disable
   # 流数据间隔超时（秒），0=禁用
   stream_data_interval_timeout: 180
@@ -602,6 +614,9 @@ gateway:
   # Max bytes to log from upstream error body
   # 记录上游错误响应体的最大字节数
   log_upstream_error_body_max_bytes: 2048
+  # Cap for the downstream Retry-After header in seconds (default: 300)
+  # 下发 Retry-After 的最大秒数，避免客户端按超长上游恢复时间长时间挂起（默认：300）
+  retry_after_max_seconds: 300
   # Auto inject anthropic-beta header for API-key accounts when needed (default: off)
   # 需要时自动为 API-key 账户注入 anthropic-beta 头（默认：关闭）
   inject_beta_for_apikey: false

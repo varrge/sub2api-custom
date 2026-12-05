@@ -107,12 +107,8 @@ func TestGetSchedulableAccount_AppliesGrokFreeSoftGate(t *testing.T) {
 	usageRepo := &grokFreeQuotaUsageRepoStub{stats: map[int64]*usagestats.AccountStats{
 		account.ID: {Tokens: 480_000}, // above 95% of 500k
 	}}
-	waitForGrokFreeQuotaRefresh(t, &gatewayGrokFreeQuotaGateCache)
-	gatewayGrokFreeQuotaGateCache.Delete(account.ID)
-	t.Cleanup(func() {
-		waitForGrokFreeQuotaRefresh(t, &gatewayGrokFreeQuotaGateCache)
-		gatewayGrokFreeQuotaGateCache.Delete(account.ID)
-	})
+	clearGrokFreeQuotaTestCache(t, &gatewayGrokFreeQuotaGateCache)
+	t.Cleanup(func() { clearGrokFreeQuotaTestCache(t, &gatewayGrokFreeQuotaGateCache) })
 	svc := &GatewayService{
 		cfg:          cfg,
 		accountRepo:  repo,
@@ -124,7 +120,7 @@ func TestGetSchedulableAccount_AppliesGrokFreeSoftGate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got, "first sticky hit fail-opens while free-gate stats refresh")
 
-	waitForGrokFreeQuotaRefresh(t, &gatewayGrokFreeQuotaGateCache)
+	waitGrokFreeQuotaRefresh(t, &gatewayGrokFreeQuotaGateCache)
 	got, err = svc.getSchedulableAccount(context.Background(), account.ID)
 	require.NoError(t, err)
 	require.Nil(t, got, "over free soft-gate sticky hit must miss after cache warm")
@@ -150,12 +146,8 @@ func TestOpenAIGetSchedulableAccount_AppliesGrokFreeSoftGate(t *testing.T) {
 	usageRepo := &grokFreeQuotaUsageRepoStub{stats: map[int64]*usagestats.AccountStats{
 		account.ID: {Tokens: 480_000},
 	}}
-	waitForGrokFreeQuotaRefresh(t, &openaiGrokFreeQuotaGateCache)
-	openaiGrokFreeQuotaGateCache.Delete(account.ID)
-	t.Cleanup(func() {
-		waitForGrokFreeQuotaRefresh(t, &openaiGrokFreeQuotaGateCache)
-		openaiGrokFreeQuotaGateCache.Delete(account.ID)
-	})
+	clearGrokFreeQuotaTestCache(t, &openaiGrokFreeQuotaGateCache)
+	t.Cleanup(func() { clearGrokFreeQuotaTestCache(t, &openaiGrokFreeQuotaGateCache) })
 	svc := &OpenAIGatewayService{
 		cfg:          cfg,
 		accountRepo:  repo,
@@ -166,7 +158,7 @@ func TestOpenAIGetSchedulableAccount_AppliesGrokFreeSoftGate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got, "first sticky hit fail-opens while free-gate stats refresh")
 
-	waitForGrokFreeQuotaRefresh(t, &openaiGrokFreeQuotaGateCache)
+	waitGrokFreeQuotaRefresh(t, &openaiGrokFreeQuotaGateCache)
 	got, err = svc.getSchedulableAccount(context.Background(), account.ID)
 	require.NoError(t, err)
 	require.Nil(t, got, "OpenAI legacy sticky must apply free soft-gate after cache warm")

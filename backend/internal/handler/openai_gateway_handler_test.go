@@ -1132,6 +1132,26 @@ func TestOpenAIResponsesWebSocket_FirstMessageTimeoutUsesConfig(t *testing.T) {
 	}, time.Second, 10*time.Millisecond)
 }
 
+func TestOpenAIResponsesWebSocket_AnnouncesClientReadLimit(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	h := newOpenAIHandlerForPreviousResponseIDValidation(t, nil)
+	h.cfg = &config.Config{}
+	h.cfg.Gateway.OpenAIWS.ClientReadLimitBytes = 96 * 1024 * 1024
+	h.cfg.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds = 1
+	wsServer := newOpenAIWSHandlerTestServer(t, h, middleware.AuthSubject{UserID: 1, Concurrency: 1})
+	defer wsServer.Close()
+
+	dialCtx, cancelDial := context.WithTimeout(context.Background(), 3*time.Second)
+	clientConn, resp, err := coderws.Dial(dialCtx, "ws"+strings.TrimPrefix(wsServer.URL, "http")+"/openai/v1/responses", nil)
+	cancelDial()
+	require.NoError(t, err)
+	defer func() { _ = clientConn.CloseNow() }()
+
+	require.NotNil(t, resp)
+	require.Equal(t, "100663296", resp.Header.Get("x-codex-websocket-max-message-bytes"))
+}
+
 func TestOpenAIResponsesWebSocket_IngressLeaseReleasedOnEarlyReturn(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cache := &concurrencyCacheMock{
@@ -1939,6 +1959,8 @@ func newOpenAIWSHandlerTestServer(t *testing.T, h *OpenAIGatewayHandler, subject
 }
 
 type openAIResponsesWSUsageLogCase struct {
+	seedPayload              string // connect before enabling a higher-priority alternative
+	foreignParentID          string // give an independently issued response to a different tenant
 	httpBridgeOAuth          bool
 	secondTurnUpstreamStatus int
 	simpleModeRejectAtRead   int64
@@ -3110,7 +3132,17 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	cfg.Gateway.OpenAIWS.ReadTimeoutSeconds = 3
 	cfg.Gateway.OpenAIWS.WriteTimeoutSeconds = 3
 
-	accountRepo := &openAIWSUsageHandlerAccountRepoStub{account: account}
+	var accountRepo service.AccountRepository = &openAIWSUsageHandlerAccountRepoStub{account: account}
+	var continuationAccounts *openAIWSFailoverHandlerAccountRepoStub
+	if tc.seedPayload != "" {
+		account.Priority = 100
+		preferred := account
+		preferred.ID++
+		preferred.Priority = 0
+		preferred.Schedulable = false
+		continuationAccounts = &openAIWSFailoverHandlerAccountRepoStub{accounts: []service.Account{account, preferred}}
+		accountRepo = continuationAccounts
+	}
 	usageRepo := &openAIWSUsageHandlerUsageLogRepoStub{created: make(chan *service.UsageLog, turnCount)}
 
 	if len(tc.channelMapping) > 0 {
@@ -3203,6 +3235,9 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	if tc.keyModelAllowlist != nil {
 		apiKey.ModelAllowlist = *tc.keyModelAllowlist
 	}
+	if tc.foreignParentID != "" {
+		require.NoError(t, gatewaySvc.BindOpenAIHTTPResponseOwner(context.Background(), groupID, tc.foreignParentID, apiKey.User.ID+1, apiKey.ID+1))
+	}
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
 		if tc.pinnedRevalidator != nil {
@@ -3223,6 +3258,25 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 	headers := http.Header{}
 	if tc.userAgent != nil {
 		headers.Set("User-Agent", *tc.userAgent)
+	}
+	if tc.seedPayload != "" {
+		seedCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		seed, _, err := coderws.Dial(seedCtx, "ws"+strings.TrimPrefix(handlerServer.URL, "http")+"/openai/v1/responses", nil)
+		require.NoError(t, err)
+		defer func() { _ = seed.CloseNow() }()
+		require.NoError(t, seed.Write(seedCtx, coderws.MessageText, []byte(tc.seedPayload)))
+		_, event, err := seed.Read(seedCtx)
+		require.NoError(t, err)
+		require.Equal(t, "response.completed", gjson.GetBytes(event, "type").String())
+		require.NoError(t, seed.Close(coderws.StatusNormalClosure, "done"))
+		select {
+		case <-usageRepo.created:
+		case <-seedCtx.Done():
+			t.Fatal("seed usage was not recorded")
+		}
+		<-upstreamPayloadCh
+		continuationAccounts.accounts[1].Schedulable = true
 	}
 	dialCtx, cancelDial := context.WithTimeout(context.Background(), 3*time.Second)
 	clientConn, _, err := coderws.Dial(
@@ -3314,6 +3368,9 @@ func runOpenAIResponsesWebSocketUsageLogCase(t *testing.T, tc openAIResponsesWSU
 				expectedUpstream = turnCount
 			}
 			require.Len(t, upstreamPayloadCh, expectedUpstream, "a failed established turn must not restart the upstream proxy")
+			if tc.foreignParentID != "" {
+				require.Len(t, usageRepo.created, 1, "only the completed turn should be billed")
+			}
 			_ = clientConn.CloseNow()
 			return openAIResponsesWSUsageLogResult{}
 		}

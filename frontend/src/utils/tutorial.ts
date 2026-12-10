@@ -3,7 +3,7 @@ import { marked } from 'marked'
 import type { ApiKey, ApiKeyModelOptions, GroupPlatform } from '@/types'
 import { modelPolicyAllows } from '@/utils/modelKeyPolicy'
 
-export const tutorialPlatforms: GroupPlatform[] = ['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'typesafe', 'command_code', 'cline', 'composite']
+export const tutorialPlatforms: GroupPlatform[] = ['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'ollama_cloud', 'typesafe', 'command_code', 'cline', 'composite']
 export const tutorialClients = ['claude', 'codex', 'codex-ws', 'gemini', 'grok', 'opencode', 'systemone']
 export const safeConfigModel = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,255}$/.test(value)
 export const safeTutorialEndpoint = (value: string) => /^https?:\/\/[a-zA-Z0-9.\-:[\]]+(\/[a-zA-Z0-9._~%/-]*)?$/.test(value)

@@ -118,3 +118,36 @@ func TestOpenAIAccountScheduler_ImageSizePoolProbeKeepsStickyBinding(t *testing.
 		})
 	}
 }
+
+func TestOpenAICompositePoolFindsFallbackCapacityAcrossPlatforms(t *testing.T) {
+	const model = "shared-model"
+	groupID := int64(93703)
+	ctx := WithCompositeCandidatePlatforms(context.Background(), []string{PlatformOpenAI, PlatformDeepseek})
+	primary := compositePoolTestAccount(1, PlatformOpenAI, groupID, 10, map[string]any{model: "gpt-test"})
+	backup := compositePoolTestAccount(2, PlatformDeepseek, groupID, 0, map[string]any{model: "deepseek-chat"})
+	backup.Extra = map[string]any{AccountFallbackGroupIDsExtraKey: []int64{groupID}}
+	for _, mode := range []string{"legacy", "advanced"} {
+		t.Run(mode, func(t *testing.T) {
+			resetOpenAIAdvancedSchedulerSettingCacheForTest()
+			t.Cleanup(resetOpenAIAdvancedSchedulerSettingCacheForTest)
+			svc := newCompositePoolTestService([]Account{primary, backup}, nil)
+			if mode == "advanced" {
+				svc.rateLimitService = newOpenAIAdvancedSchedulerRateLimitService("true")
+			}
+			for _, primaryAvailable := range []bool{true, false} {
+				svc.concurrencyService = NewConcurrencyService(schedulerTestConcurrencyCache{
+					acquireResults: map[int64]bool{primary.ID: primaryAvailable, backup.ID: true},
+				})
+				selection, _, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", model, nil, OpenAIUpstreamTransportHTTPSSE, false)
+				require.NoError(t, err)
+				require.True(t, selection.Acquired)
+				want := backup.ID
+				if primaryAvailable {
+					want = primary.ID
+				}
+				require.Equal(t, want, selection.Account.ID)
+				selection.ReleaseFunc()
+			}
+		})
+	}
+}

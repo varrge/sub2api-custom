@@ -223,6 +223,9 @@ func TestGPT55RetirementSchedulerAndDiagnosis(t *testing.T) {
 		require.True(t, diagnosis.HasAccountsInPool)
 		require.True(t, diagnosis.HasRetiredSubscriptionModel)
 		require.Equal(t, len(accounts) == 2, diagnosis.HasModelSupport)
+		compact := svc.diagnoseModelAvailabilityForPlatform(ctx, &groupID, "gpt-5.5", PlatformOpenAI, true)
+		require.True(t, compact.HasModelSupport, "compact maps the retired name to a supported target")
+		require.False(t, compact.HasRetiredSubscriptionModel, "normal and compact diagnoses have independent cache entries")
 	}
 }
 

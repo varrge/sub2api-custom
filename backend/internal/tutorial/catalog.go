@@ -51,7 +51,7 @@ var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 var endpointPattern = regexp.MustCompile(`^https?://[a-zA-Z0-9.\-:\[\]]+(/[a-zA-Z0-9._~%/-]*)?$`)
 
 func validPlatform(v string) bool {
-	return slices.Contains([]string{"", "anthropic", "openai", "gemini", "antigravity", "grok", "kimi", "zhipu", "deepseek", "minimax", "opencode_go", "typesafe", "command_code", "cline", "composite"}, v)
+	return slices.Contains([]string{"", "anthropic", "openai", "gemini", "antigravity", "grok", "kimi", "zhipu", "deepseek", "minimax", "opencode_go", "ollama_cloud", "typesafe", "command_code", "cline", "composite"}, v)
 }
 func validStatus(v string) bool { return v == "draft" || v == "published" }
 func ValidEndpoint(value string) bool {

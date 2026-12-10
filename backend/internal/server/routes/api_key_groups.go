@@ -119,13 +119,6 @@ func (r *apiKeyGroupRouting) checkDebt(ctx context.Context, userID int64) error 
 	return nil
 }
 
-func clearAPIKeyGroupRoute(ctx context.Context) context.Context {
-	ctx = context.WithValue(ctx, ctxkey.ResolvedTargetPlatform, "")
-	ctx = context.WithValue(ctx, ctxkey.ResolvedUpstreamModel, "")
-	ctx = context.WithValue(ctx, ctxkey.RequestedPublicModel, "")
-	return context.WithValue(ctx, ctxkey.CompositeRouteSource, "")
-}
-
 func groupRoutingError(status int, code, message string) error {
 	return &middleware.APIKeyGroupResolutionError{Status: status, Code: code, Message: message}
 }
@@ -375,7 +368,7 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 			reasons = append(reasons, fmt.Sprintf("%d: permission revoked", id))
 			continue
 		}
-		candidateCtx := context.WithValue(clearAPIKeyGroupRoute(c.Request.Context()), ctxkey.Group, group)
+		candidateCtx := context.WithValue(service.WithoutCompositeRouteContext(c.Request.Context()), ctxkey.Group, group)
 		candidateCtx = service.WithAPIKeySelectedGroup(candidateCtx, id)
 		if requestmodel.IsGeminiCachedContentsRoute(path) && group.Platform != service.PlatformGemini {
 			reasons = append(reasons, fmt.Sprintf("%d: explicit caching requires a Gemini group", id))
@@ -389,6 +382,7 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 			}
 			platform = forcedPlatform
 		}
+		var poolPlatforms []string
 		if platform == service.PlatformComposite && model != "" {
 			decision, err := r.composite.Resolve(candidateCtx, id, model, compositeRouteEndpointForPath(path))
 			if err != nil {
@@ -398,13 +392,19 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 				reasons = append(reasons, fmt.Sprintf("%d: model route not resolved", id))
 				continue
 			}
+			var supported bool
+			if decision, supported = compositeDecisionForGroupProbe(c, decision, body); !supported {
+				reasons = append(reasons, fmt.Sprintf("%d: incompatible API endpoint", id))
+				continue
+			}
 			platform = decision.TargetPlatform
+			poolPlatforms = decision.CandidatePlatforms
 			candidateCtx = service.WithCompositeRouteDecision(candidateCtx, decision)
 		}
 		if deferred && platform == service.PlatformComposite {
 			platform = service.PlatformOpenAI
 		}
-		if !apiKeyGroupSupportsPath(platform, path, c.Request.Method) {
+		if len(poolPlatforms) == 0 && !apiKeyGroupSupportsPath(platform, path, c.Request.Method) {
 			reasons = append(reasons, fmt.Sprintf("%d: incompatible API endpoint", id))
 			continue
 		}
@@ -435,7 +435,10 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		if mapped, ok := service.ResolvedUpstreamModelFromContext(candidateCtx); ok && mapped != "" {
 			probeModel = mapped
 		}
-		req := service.APIKeyGroupRequest{Model: probeModel, Platform: platform, Path: path, WebSocket: c.Request.Method == http.MethodGet && strings.HasSuffix(path, "/responses"), ForcePlatform: forcedPlatform != "", BoundAccountID: c.GetInt64("api_key_cached_content_account_id")}
+		// A stored Gemini response can be replayed only by the Gemini adapter.
+		// Exclude mixed-scheduling Antigravity capacity from this group's probe.
+		strictPlatform := forcedPlatform != "" || c.GetString(handler.ResponsesContinuationPlatformKey) == service.PlatformGemini
+		req := service.APIKeyGroupRequest{Model: probeModel, Platform: platform, Path: path, WebSocket: c.Request.Method == http.MethodGet && strings.HasSuffix(path, "/responses"), ForcePlatform: strictPlatform, BoundAccountID: c.GetInt64("api_key_cached_content_account_id")}
 		prober := r.prober
 		if strings.Contains(path, "/images/batches") && r.handlers != nil && r.handlers.BatchImage != nil {
 			prober = r.handlers.BatchImage
@@ -443,7 +446,7 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		if prober == nil {
 			return nil, groupRoutingError(503, "GROUP_ROUTING_UNAVAILABLE", "Group routing is unavailable")
 		}
-		available, global, err := prober.ProbeAPIKeyGroup(candidateCtx, candidate, req, c, body)
+		available, global, err := probeAPIKeyGroupPlatforms(prober, candidateCtx, candidate, req, poolPlatforms, c, body)
 		if global {
 			return nil, groupRoutingError(infraerrors.Code(err), infraerrors.Reason(err), infraerrors.Message(err))
 		}
@@ -507,6 +510,55 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		code = "SESSION_GROUP_UNAVAILABLE"
 	}
 	return nil, groupRoutingError(503, code, "No selected group can serve this request: "+strings.Join(reasons, "; "))
+}
+
+func compositeDecisionForGroupProbe(c *gin.Context, decision service.CompositeRouteDecision, body []byte) (service.CompositeRouteDecision, bool) {
+	path := strings.TrimRight(c.Request.URL.Path, "/")
+	switch {
+	case c.Request.Method == http.MethodGet && strings.HasSuffix(path, "/responses"):
+		return handler.NarrowCompositeResponsesWebSocketDecision(decision)
+	case strings.Contains(path, "/v1beta/"):
+		return narrowCompositeDecisionForGeminiEndpoint(decision)
+	case strings.Contains(path, "/responses") && strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String()) != "":
+		return narrowCompositeResponsesContinuation(c, decision)
+	case isCompositePoolResponsesCompact(c, decision, body), isCompositePoolResponsesInputTokens(c, decision):
+		decision.CandidatePlatforms = openAICompatibleCandidatePlatforms(decision.CandidatePlatforms)
+		return decision, len(decision.CandidatePlatforms) > 0
+	}
+	// The text gateways dispatch pools by account. Other endpoints with a
+	// concrete platform gate (images, embeddings, voice, etc.) need a target.
+	return decision, len(decision.CandidatePlatforms) == 0 || apiKeyGroupSupportsPath(service.PlatformComposite, path, c.Request.Method)
+}
+
+func probeAPIKeyGroupPlatforms(prober apiKeyGroupProber, ctx context.Context, key *service.APIKey, req service.APIKeyGroupRequest, platforms []string, c *gin.Context, body []byte) (bool, bool, error) {
+	if len(platforms) == 0 {
+		return prober.ProbeAPIKeyGroup(ctx, key, req, c, body)
+	}
+	req.GenericCompositePool = !isCompositeOpenAIFamilyPool(platforms)
+	probed, unsupported := 0, 0
+	var diagnosis service.ModelAvailabilityDiagnosis
+	for _, platform := range platforms {
+		if !apiKeyGroupSupportsPath(platform, req.Path, c.Request.Method) {
+			continue
+		}
+		probed++
+		req.Platform = platform
+		available, global, err := prober.ProbeAPIKeyGroup(ctx, key, req, c, body)
+		var unavailable *service.APIKeyGroupModelUnavailableError
+		if !global && errors.As(err, &unavailable) {
+			unsupported++
+			diagnosis.HasRetiredSubscriptionModel = diagnosis.HasRetiredSubscriptionModel || unavailable.Diagnosis.HasRetiredSubscriptionModel
+			continue
+		}
+		if global || available || err != nil {
+			return available, global, err
+		}
+	}
+	if probed > 0 && unsupported == probed {
+		diagnosis.HasAccountsInPool = true
+		return false, false, &service.APIKeyGroupModelUnavailableError{Diagnosis: diagnosis}
+	}
+	return false, false, nil
 }
 
 func (r *apiKeyGroupRouting) admit(ctx context.Context, key *service.APIKey) (*service.UserSubscription, error) {

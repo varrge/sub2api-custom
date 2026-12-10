@@ -972,24 +972,19 @@ func TestProxyOpenAIWSHTTPBridgeTurnSSEErrorFailoverSafety(t *testing.T) {
 func TestProxyOpenAIWSHTTPBridgeTurnRewritesCapacityShedCodeForClient(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
+	const bareError = `data: {"type":"error","error":{"type":"service_unavailable_error","code":"server_is_overloaded","message":"Our servers are currently overloaded. Please try again later."}}` + "\n\n"
+	const failed = `data: {"type":"response.failed","response":{"id":"resp_shed","status":"failed","error":{"code":"server_is_overloaded","message":"Our servers are currently overloaded. Please try again later."}}}` + "\n\n"
+	const partial = `data: {"type":"response.output_text.delta","response_id":"resp_shed","delta":"partial"}` + "\n\n"
 	tests := []struct {
-		name    string
-		turn    int
-		body    string
-		wantErr bool
+		name         string
+		body         string
+		wantFailover bool
+		wantErr      bool
 	}{
-		{
-			name:    "turn2_error_frame",
-			turn:    2,
-			body:    "data: {\"type\":\"error\",\"error\":{\"type\":\"service_unavailable_error\",\"code\":\"server_is_overloaded\",\"message\":\"Our servers are currently overloaded. Please try again later.\"}}\n\n",
-			wantErr: true,
-		},
-		{
-			// 后续 turn 不允许 replay，容量错误必须改写后交给客户端重试。
-			name: "turn2_bare_response_failed",
-			turn: 2,
-			body: "data: {\"type\":\"response.failed\",\"response\":{\"id\":\"resp_shed\",\"status\":\"failed\",\"error\":{\"code\":\"server_is_overloaded\",\"message\":\"Our servers are currently overloaded. Please try again later.\"}}}\n\n",
-		},
+		{name: "error_before_output", body: bareError, wantFailover: true},
+		{name: "response_failed_before_output", body: failed, wantFailover: true},
+		{name: "error_after_output", body: partial + bareError, wantErr: true},
+		{name: "response_failed_after_output", body: partial + failed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1006,9 +1001,9 @@ func TestProxyOpenAIWSHTTPBridgeTurnRewritesCapacityShedCodeForClient(t *testing
 			payload := []byte(`{"type":"response.create","model":"gpt-5","input":"hi"}`)
 			var writes [][]byte
 
-			_, err := svc.proxyOpenAIWSHTTPBridgeTurn(
+			result, err := svc.proxyOpenAIWSHTTPBridgeTurn(
 				context.Background(), c, account, "sk-test", payload, len(payload),
-				"gpt-5", "", "", "", "", tt.turn,
+				"gpt-5", "", "", "", "", 2,
 				nil,
 				func(message []byte) error {
 					writes = append(writes, append([]byte(nil), message...))
@@ -1016,15 +1011,25 @@ func TestProxyOpenAIWSHTTPBridgeTurnRewritesCapacityShedCodeForClient(t *testing
 				},
 			)
 
+			var failover *UpstreamFailoverError
+			if tt.wantFailover {
+				require.ErrorAs(t, err, &failover)
+				require.True(t, failover.IsOpenAICapacityShed())
+				require.Nil(t, result)
+				require.Empty(t, writes)
+				return
+			}
+			require.NotErrorAs(t, err, &failover)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
 				require.NoError(t, err)
 			}
-			require.Len(t, writes, 1)
-			require.Contains(t, string(writes[0]), `"code":"server_error"`)
-			require.NotContains(t, string(writes[0]), "server_is_overloaded")
-			require.Contains(t, string(writes[0]), "Our servers are currently overloaded")
+			require.Len(t, writes, 2)
+			require.Equal(t, "partial", gjson.GetBytes(writes[0], "delta").String())
+			require.Equal(t, "response.failed", gjson.GetBytes(writes[1], "type").String())
+			require.Equal(t, "server_error", gjson.GetBytes(writes[1], "response.error.code").String())
+			require.Contains(t, gjson.GetBytes(writes[1], "response.error.message").String(), "Our servers are currently overloaded")
 		})
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -25,11 +26,15 @@ type routingProbe struct {
 	available   map[int64]bool
 	globalErr   error
 	groupErrors map[int64]error
+	probe       func(*service.APIKey, service.APIKeyGroupRequest) (bool, bool, error)
 }
 
 func (p *routingProbe) ProbeAPIKeyGroup(_ context.Context, k *service.APIKey, req service.APIKeyGroupRequest, _ *gin.Context, _ []byte) (bool, bool, error) {
 	p.seen = append(p.seen, *k.GroupID)
 	p.models = append(p.models, req.Model)
+	if p.probe != nil {
+		return p.probe(k, req)
+	}
 	if p.globalErr != nil {
 		return false, true, p.globalErr
 	}
@@ -201,6 +206,109 @@ func TestMultiGroupWebSocketDefersQueryHintAndClearsOldRoute(t *testing.T) {
 	_, hasMapping := service.ResolvedUpstreamModelFromContext(c.Request.Context())
 	require.False(t, hasMapping)
 	require.False(t, middleware.APIKeyGroupSelectionDeferred(c))
+}
+
+func TestMultiGroupCompositePoolChoosesFirstCapableGroup(t *testing.T) {
+	const (
+		openai    = service.PlatformOpenAI
+		grok      = service.PlatformGrok
+		anthropic = service.PlatformAnthropic
+		gemini    = service.PlatformGemini
+	)
+	for _, tc := range []struct {
+		name, method, path   string
+		candidates           []string
+		healthy              string
+		wantGroups           []int64
+		wantProbes, wantPool []string
+		wantTarget           string
+		generic              bool
+	}{
+		{"HTTP second pool platform", "POST", "/v1/responses", []string{openai, grok}, openai, []int64{1, 1}, []string{grok, openai}, []string{grok, openai}, "", false},
+		{"WS second pool platform", "GET", "/v1/responses", []string{anthropic, openai, grok}, openai, []int64{1, 1}, []string{grok, openai}, []string{grok, openai}, "", false},
+		{"WS only Grok compatible", "GET", "/v1/responses", []string{gemini, grok}, grok, []int64{1}, []string{grok}, nil, grok, false},
+		{"WS no compatible platform", "GET", "/v1/responses", []string{anthropic, gemini}, gemini, []int64{2}, []string{openai}, nil, "", false},
+		{"HTTP mixed pool", "POST", "/v1/chat/completions", []string{anthropic, openai}, openai, []int64{1, 1}, []string{anthropic, openai}, []string{anthropic, openai}, "", true},
+		{"exhausted pool", "POST", "/v1/responses", []string{grok, openai}, "", []int64{1, 1, 2}, []string{grok, openai, openai}, nil, "", false},
+		{"compact compatible subset", "POST", "/v1/responses/compact", []string{anthropic, openai}, openai, []int64{1}, []string{openai}, []string{openai}, "", false},
+		{"input tokens without compatible platform", "POST", "/v1/responses/input_tokens", []string{anthropic, gemini}, gemini, []int64{2}, []string{openai}, nil, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := routingKey()
+			key.Groups[0].Platform = service.PlatformComposite
+			resolver := service.NewCompositeRouteResolver(nil)
+			resolver.SetModelOwnershipResolver(func(_ context.Context, groupID int64, model string) (service.CompositeModelOwnership, error) {
+				require.Equal(t, int64(1), groupID)
+				require.Equal(t, "shared-model", model)
+				return service.CompositeModelOwnership{Matched: true, CandidatePlatforms: tc.candidates, RequiredClaimStrength: service.CompositeClaimExplicit}, nil
+			})
+			var probed []string
+			probe := &routingProbe{probe: func(k *service.APIKey, req service.APIKeyGroupRequest) (bool, bool, error) {
+				probed = append(probed, req.Platform)
+				require.Equal(t, tc.generic && *k.GroupID == 1, req.GenericCompositePool)
+				require.Equal(t, tc.method == http.MethodGet, req.WebSocket)
+				return *k.GroupID == 2 || req.Platform == tc.healthy, false, nil
+			}}
+			r := &apiKeyGroupRouting{keys: &routingKeys{key: key}, prober: probe, composite: resolver}
+			body := `{"model":"shared-model"}`
+			if tc.method == http.MethodGet {
+				body = ""
+			}
+			c := routingContext(tc.method, tc.path, body)
+			// Session re-resolution can start with a previous group's pool and denials.
+			ctx := service.WithCompositeCandidatePlatforms(c.Request.Context(), []string{gemini})
+			c.Request = c.Request.WithContext(service.WithCompositePoolDeniedPlatforms(ctx, []string{grok}))
+			r.wrap(func(*gin.Context) {})(c)
+			selected, err := r.resolve(c, key)
+			require.NoError(t, err)
+			if tc.method == http.MethodGet {
+				require.Empty(t, probe.seen)
+				selected, err = middleware.ResolveDeferredAPIKeyGroup(c, selected, []byte(`{"type":"response.create","model":"shared-model"}`))
+				require.NoError(t, err)
+			}
+			require.Equal(t, tc.wantGroups, probe.seen)
+			require.Equal(t, tc.wantProbes, probed)
+			require.Equal(t, tc.wantGroups[len(tc.wantGroups)-1], *selected.GroupID)
+			require.Equal(t, tc.wantPool, service.CompositeCandidatePlatformsFromContext(c.Request.Context()))
+			require.Empty(t, service.CompositePoolDeniedPlatformsFromContext(c.Request.Context()))
+			target, _ := service.ResolvedTargetPlatformFromContext(c.Request.Context())
+			require.Equal(t, tc.wantTarget, target)
+		})
+	}
+}
+
+func TestMultiGroupCompositePoolAggregatesCapacityBeforeModelNotFound(t *testing.T) {
+	unsupported := &service.APIKeyGroupModelUnavailableError{Diagnosis: service.ModelAvailabilityDiagnosis{HasAccountsInPool: true}}
+	for _, tc := range []struct {
+		name, code string
+		secondErr  error
+	}{
+		{"unsupported on both", "model_not_found", unsupported},
+		{"capacity on second", "NO_AVAILABLE_GROUP", nil},
+		{"group rate limit on second", infraerrors.Reason(service.ErrGroupRPMExceeded), service.ErrGroupRPMExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			key := routingKey()
+			key.GroupIDs, key.Groups = key.GroupIDs[:1], key.Groups[:1]
+			key.Group.Platform = service.PlatformComposite
+			resolver := service.NewCompositeRouteResolver(nil)
+			resolver.SetModelOwnershipResolver(func(context.Context, int64, string) (service.CompositeModelOwnership, error) {
+				return service.CompositeModelOwnership{CandidatePlatforms: []string{service.PlatformOpenAI, service.PlatformGrok}}, nil
+			})
+			probe := &routingProbe{probe: func(_ *service.APIKey, req service.APIKeyGroupRequest) (bool, bool, error) {
+				if req.Platform == service.PlatformGrok {
+					return false, false, unsupported
+				}
+				return false, false, tc.secondErr
+			}}
+			r := &apiKeyGroupRouting{composite: resolver, prober: probe}
+			_, err := r.resolve(routingContext(http.MethodPost, "/v1/responses", `{"model":"shared-alias"}`), key)
+			var resolutionErr *middleware.APIKeyGroupResolutionError
+			require.ErrorAs(t, err, &resolutionErr)
+			require.Equal(t, tc.code, resolutionErr.Code)
+			require.Equal(t, []int64{1, 1}, probe.seen)
+		})
+	}
 }
 
 func TestPinnedRevalidationRefreshesLegacyKeyAndNeverSchedules(t *testing.T) {
@@ -806,7 +914,7 @@ func TestGeminiCacheIngressRestoresOriginalGroupAndHistoryAuthority(t *testing.T
 			cfg := &config.Config{RunMode: config.RunModeStandard}
 			keys := service.NewAPIKeyService(&routingAuthRepository{key: key}, nil, nil, nil, nil, nil, cfg)
 			cache := service.NewGeminiCachedContentService(routingGeminiCacheRepo{record: record}, nil, cfg)
-			h := handler.ProvideGatewayHandler(nil, nil, nil, nil, nil, nil, nil, nil, keys, nil, nil, nil, nil, cfg, nil, nil, cache)
+			h := handler.ProvideGatewayHandler(nil, nil, nil, nil, nil, nil, nil, nil, keys, nil, nil, nil, nil, cfg, nil, nil, cache, nil)
 			probe := &routingProbe{available: map[int64]bool{1: true, 2: true}}
 			routing := &apiKeyGroupRouting{keys: keys, prober: probe, cfg: cfg, handlers: &handler.Handlers{Gateway: h}}
 			router := gin.New()

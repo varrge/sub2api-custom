@@ -3,18 +3,60 @@ package handler
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requestmodel"
 	middleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
+
+// ResponsesContinuationPlatformKey records the adapter that verified the response owner.
+const ResponsesContinuationPlatformKey = "responses_continuation_platform"
+
+func (h *GatewayHandler) resolveGeminiResponsesKey(c *gin.Context, key *service.APIKey) (*service.APIKey, error) {
+	body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
+	if err != nil {
+		return nil, err
+	}
+	requestmodel.ResetRequestBody(c.Request, body)
+	id := strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String())
+	if !service.IsGeminiResponsesID(id) {
+		return nil, nil
+	}
+	groupID, err := h.geminiCompatService.ResolveResponsesGroup(c.Request.Context(), key, id)
+	if err != nil {
+		if errors.Is(err, service.ErrGeminiResponsesStateNotFound) {
+			return nil, infraerrors.New(http.StatusNotFound, "RESOURCE_NOT_FOUND", "previous_response_id is not available for this user")
+		}
+		return nil, infraerrors.New(http.StatusServiceUnavailable, "RESOURCE_UNAVAILABLE", "Unable to load previous response")
+	}
+	if !key.HasGroupID(groupID) {
+		return nil, infraerrors.New(http.StatusForbidden, "SESSION_GROUP_UNAVAILABLE", "The response's original group is no longer selected")
+	}
+	if service.HasCompactionTriggerInInput(body) {
+		return nil, infraerrors.BadRequest("COMPACTION_UNSUPPORTED", "Gemini responses cannot continue previous_response_id with a compaction trigger")
+	}
+	if h.apiKeyService == nil {
+		return nil, infraerrors.New(http.StatusServiceUnavailable, "RESOURCE_GROUP_UNAVAILABLE", "Resource group lookup unavailable")
+	}
+	group, err := h.apiKeyService.GetGroupForRequest(c.Request.Context(), groupID)
+	if err != nil || group == nil || group.ID != groupID || !group.IsActive() ||
+		(group.Platform != service.PlatformGemini && group.Platform != service.PlatformComposite) ||
+		key.User == nil || (!group.IsSubscriptionType() && !key.User.CanBindGroup(groupID, group.IsExclusive)) {
+		return nil, infraerrors.New(http.StatusForbidden, "SESSION_GROUP_UNAVAILABLE", "The response's original Gemini group is unavailable")
+	}
+	c.Set(ResponsesContinuationPlatformKey, service.PlatformGemini)
+	c.Request = c.Request.WithContext(service.WithAPIKeySelectedGroup(c.Request.Context(), groupID))
+	return key.ForGroup(group), nil
+}
 
 type openAIWSTurnAdmission struct {
 	key          *service.APIKey
@@ -192,17 +234,20 @@ func (h *OpenAIGatewayHandler) ResolveAPIKeyPinnedGroup(c *gin.Context, key *ser
 				return nil, false, nil
 			}
 			var readErr error
-			body, readErr = io.ReadAll(c.Request.Body)
-			c.Request.Body = io.NopCloser(bytes.NewReader(body))
+			body, readErr = pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 			if readErr != nil {
 				return nil, false, readErr
 			}
+			requestmodel.ResetRequestBody(c.Request, body)
 		}
 		previousID := strings.TrimSpace(gjson.GetBytes(body, "previous_response_id").String())
 		if previousID == "" {
 			return nil, false, nil
 		}
 		groupID, err = h.gatewayService.ResolveResponseGroup(c.Request.Context(), key, previousID)
+		if err == nil && c.Request.Method == http.MethodPost {
+			c.Set(ResponsesContinuationPlatformKey, service.PlatformOpenAI)
+		}
 	default:
 		return nil, false, nil
 	}

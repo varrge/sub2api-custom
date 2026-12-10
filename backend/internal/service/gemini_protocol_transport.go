@@ -11,12 +11,14 @@ import (
 
 // doGeminiUpstream preserves Gemini retry/accounting orchestration while the
 // explicitly selected API Key protocol changes only the upstream wire format.
-func (s *GeminiMessagesCompatService) doGeminiUpstream(c *gin.Context, req *http.Request, account *Account, proxyURL string) (*http.Response, error) {
+func (s *GeminiMessagesCompatService) doGeminiUpstream(c *gin.Context, req *http.Request, account *Account, proxyURL, mappedModel string, controls map[string]json.RawMessage) (*http.Response, error) {
 	ClearActualOpenAIUpstreamEndpoint(c)
+	ClearOpsUpstreamEndpoint(c)
 	if !account.IsGeminiOpenAIUpstream() {
+		SetOpsUpstreamRequestTarget(c, req, mappedModel)
 		return s.httpUpstream.Do(req, proxyURL, account.ID, account.Concurrency)
 	}
-	prepared, err := prepareGeminiOpenAIRequest(req, account)
+	prepared, err := prepareGeminiOpenAIRequestWithControls(req, account, controls)
 	if err != nil {
 		return nil, err
 	}
@@ -25,6 +27,7 @@ func (s *GeminiMessagesCompatService) doGeminiUpstream(c *gin.Context, req *http
 		endpoint = "/v1/chat/completions"
 	}
 	SetActualOpenAIUpstreamEndpoint(c, endpoint)
+	SetOpsUpstreamRequestTarget(c, prepared, mappedModel)
 	resp, err := s.httpUpstream.Do(prepared, proxyURL, account.ID, account.Concurrency)
 	if err != nil {
 		return nil, err

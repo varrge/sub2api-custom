@@ -155,7 +155,14 @@ func WithOpenAIProfitControlSuppressed(ctx context.Context) context.Context {
 // 不同的分组（composite 成员分组），turn 级重装以连接上已装门的调度分组为准；
 // 连接从未装门时才回退入口分组。抑制标记下只刷新 pricingAt。
 func (s *OpenAIGatewayService) WithOpenAITurnPricingContext(ctx context.Context, groupID *int64) (context.Context, time.Time) {
-	pricingAt := timezone.Now()
+	return s.WithOpenAITurnPricingContextAt(ctx, groupID, timezone.Now())
+}
+
+// WithOpenAITurnPricingContextAt rebuilds a turn's account admission gate at its original billing time on replay.
+func (s *OpenAIGatewayService) WithOpenAITurnPricingContextAt(ctx context.Context, groupID *int64, pricingAt time.Time) (context.Context, time.Time) {
+	if pricingAt.IsZero() {
+		pricingAt = timezone.Now()
+	}
 	ctx = context.WithValue(ctx, openAIPricingAtCtxKey{}, pricingAt)
 	if _, suppressed := ctx.Value(openAIProfitControlSuppressCtxKey{}).(struct{}); suppressed {
 		return ctx, pricingAt

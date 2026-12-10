@@ -419,6 +419,8 @@ describe('image studio result workflows', () => {
 describe('image workbench panels', () => {
   it('keeps save and conflict warnings outside every switchable panel', async () => {
     const store = useImageStudioStore(pinia)
+    // Finish the initial debounced save before simulating a later storage error.
+    await store.flush()
     for (const error of ['save', 'conflict'] as const) {
       store.storageError = error
       await flushPromises()

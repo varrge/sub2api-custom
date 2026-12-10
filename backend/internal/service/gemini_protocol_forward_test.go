@@ -63,7 +63,7 @@ func TestGeminiAlternateProtocolsForwardClientFormatsAndUsage(t *testing.T) {
 					case "chat":
 						result, err = svc.ForwardAsChatCompletions(context.Background(), c, account, []byte(fmt.Sprintf(`{"model":"gemini-public","stream":%v,"messages":[{"role":"user","content":"hi"}],"stream_options":{"include_usage":true}}`, stream)))
 					case "responses":
-						result, err = svc.ForwardAsResponses(context.Background(), c, account, []byte(fmt.Sprintf(`{"model":"gemini-public","stream":%v,"input":"hi"}`, stream)), nil)
+						result, err = svc.ForwardAsResponses(context.Background(), c, account, []byte(fmt.Sprintf(`{"model":"gemini-public","stream":%v,"input":"hi"}`, stream)))
 					}
 					require.NoError(t, err, rec.Body.String())
 					require.NotNil(t, result)
@@ -150,7 +150,7 @@ func TestGeminiNativeRetryClearsPreviousCompatibleEndpoint(t *testing.T) {
 	SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
 	req, err := http.NewRequest(http.MethodPost, "https://upstream.example/v1beta/models/gemini:generateContent", strings.NewReader(`{}`))
 	require.NoError(t, err)
-	resp, err := svc.doGeminiUpstream(c, req, account, "")
+	resp, err := svc.doGeminiUpstream(c, req, account, "", "gemini", nil)
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	require.Empty(t, GetActualOpenAIUpstreamEndpoint(c))
@@ -169,7 +169,7 @@ func forwardGeminiTestStream(svc *GeminiMessagesCompatService, c *gin.Context, a
 			[]byte(`{"model":"public-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
 	default:
 		return svc.ForwardAsResponses(context.Background(), c, account,
-			[]byte(`{"model":"public-model","stream":true,"input":"hi"}`), nil)
+			[]byte(`{"model":"public-model","stream":true,"input":"hi"}`))
 	}
 }
 

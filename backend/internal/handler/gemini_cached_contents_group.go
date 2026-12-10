@@ -14,13 +14,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ResolveAPIKeyPinnedGroup restores a cache's owner group before admission.
+// ResolveAPIKeyPinnedGroup restores the original group for a Gemini response or cache.
 // Reading and deleting an owned cache survive group removal and exhausted credit.
 func (h *GatewayHandler) ResolveAPIKeyPinnedGroup(c *gin.Context, key *service.APIKey) (*service.APIKey, bool, error) {
-	if h == nil || h.geminiCachedContentService == nil || key == nil {
+	if h == nil || key == nil {
 		return nil, false, nil
 	}
 	path := strings.TrimRight(c.Request.URL.Path, "/")
+	if c.Request.Method == http.MethodPost && strings.HasSuffix(path, "/responses") {
+		selected, err := h.resolveGeminiResponsesKey(c, key)
+		return selected, false, err
+	}
+	if h.geminiCachedContentService == nil {
+		return nil, false, nil
+	}
 	name := ""
 	historical := false
 	switch {

@@ -24,7 +24,7 @@ func (h *GatewayHandler) MultiGroupModels(c *gin.Context) bool {
 	ids := make([]string, 0)
 	models := make([]any, 0)
 	google := strings.Contains(c.Request.URL.Path, "/v1beta/")
-	codex := !google && c.Param("model") == "" && (c.Query("client_version") != "" || strings.HasPrefix(c.Request.URL.Path, "/backend-api/codex/"))
+	codex := !google && c.Param("model") == "" && (c.Query("format") == "codex" || c.Query("client_version") != "" || strings.HasPrefix(c.Request.URL.Path, "/backend-api/codex/"))
 	endpoint := ""
 	if google {
 		endpoint = service.CompositeRouteEndpointGemini

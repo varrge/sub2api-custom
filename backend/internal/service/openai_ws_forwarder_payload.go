@@ -250,6 +250,32 @@ func setOpenAIWSTurnMetadata(payload map[string]any, turnMetadata string) {
 	}
 }
 
+func setOpenAIWSWindowIDMetadata(payload map[string]any, windowID string) {
+	if len(payload) == 0 {
+		return
+	}
+	id := strings.TrimSpace(windowID)
+	if id == "" {
+		return
+	}
+	switch existing := payload["client_metadata"].(type) {
+	case map[string]any:
+		existing["x-codex-window-id"] = id
+		payload["client_metadata"] = existing
+	case map[string]string:
+		next := make(map[string]any, len(existing)+1)
+		for k, v := range existing {
+			next[k] = v
+		}
+		next["x-codex-window-id"] = id
+		payload["client_metadata"] = next
+	default:
+		payload["client_metadata"] = map[string]any{
+			"x-codex-window-id": id,
+		}
+	}
+}
+
 func (s *OpenAIGatewayService) isOpenAIWSStoreRecoveryAllowed(account *Account) bool {
 	if account != nil && account.IsOpenAIWSAllowStoreRecoveryEnabled() {
 		return true
@@ -648,9 +674,18 @@ func openAIWSRawItemsHasPrefix(items []json.RawMessage, prefix []json.RawMessage
 
 func openAIWSRawItemsHasFunctionCallOutput(items []json.RawMessage) bool {
 	for _, item := range items {
-		if isCodexToolCallOutputItemType(gjson.GetBytes(item, "type").String()) {
-			return true
+		itemType := gjson.GetBytes(item, "type").String()
+		if !isCodexToolCallOutputItemType(itemType) {
+			continue
 		}
+		if isStandaloneNamedFunctionCallOutput(
+			itemType,
+			gjson.GetBytes(item, "call_id").String(),
+			gjson.GetBytes(item, "name").String(),
+		) {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -670,6 +705,9 @@ func openAIWSRawItemsHaveToolCallContextForOutputs(items []json.RawMessage) bool
 				contextCallIDs[callID] = struct{}{}
 			}
 		case isCodexToolCallOutputItemType(itemType):
+			if isStandaloneNamedFunctionCallOutput(itemType, callID, gjson.GetBytes(item, "name").String()) {
+				continue
+			}
 			if callID == "" {
 				return false
 			}
@@ -732,14 +770,21 @@ func openAIWSRawPayloadHasToolCallOutput(payload []byte) bool {
 	}
 	if input.IsArray() {
 		for _, item := range input.Array() {
-			if isCodexToolCallOutputItemType(item.Get("type").String()) {
-				return true
+			itemType := item.Get("type").String()
+			if !isCodexToolCallOutputItemType(itemType) {
+				continue
 			}
+			if isStandaloneNamedFunctionCallOutput(itemType, item.Get("call_id").String(), item.Get("name").String()) {
+				continue
+			}
+			return true
 		}
 		return false
 	}
 	if input.Type == gjson.JSON {
-		return isCodexToolCallOutputItemType(input.Get("type").String())
+		itemType := input.Get("type").String()
+		return isCodexToolCallOutputItemType(itemType) &&
+			!isStandaloneNamedFunctionCallOutput(itemType, input.Get("call_id").String(), input.Get("name").String())
 	}
 	return false
 }
@@ -811,14 +856,88 @@ func setOpenAIWSPayloadInputSequence(
 	return sjson.SetRawBytes(payload, "input", inputRaw)
 }
 
+// OpenAIWSHasAccountBoundResources checks provider references in a Responses frame before an account switch.
+func OpenAIWSHasAccountBoundResources(payload []byte) bool {
+	body := parseRawJSONView(payload)
+	if body.Get("conversation").Type != gjson.Null || openAIJSONString(body.Get("prompt.id")) != "" {
+		return true
+	}
+	for _, tool := range body.Get("tools").Array() {
+		switch tool.Get("type").String() {
+		case "file_search":
+			if tool.Get("vector_store_ids.#").Int() > 0 {
+				return true
+			}
+		case "code_interpreter":
+			container := tool.Get("container")
+			if id := openAIJSONString(container); id != "" && id != "auto" {
+				return true
+			}
+			if openAIJSONString(container.Get("id")) != "" || openAIJSONString(container.Get("container_id")) != "" || container.Get("file_ids.#").Int() > 0 {
+				return true
+			}
+		case "image_generation":
+			if openAIJSONString(tool.Get("input_image_mask.file_id")) != "" {
+				return true
+			}
+		}
+	}
+	input := body.Get("input")
+	if !input.IsArray() {
+		return false
+	}
+	for _, item := range input.Array() {
+		if openAIWSItemHasAccountBoundResource(item) {
+			return true
+		}
+	}
+	return false
+}
+
+func openAIWSItemHasAccountBoundResource(item gjson.Result) bool {
+	if !item.IsObject() {
+		return false
+	}
+	hasResourceID := func(value gjson.Result) bool {
+		return openAIJSONString(value.Get("file_id")) != "" || openAIJSONString(value.Get("container_id")) != ""
+	}
+	if item.Get("type").String() == "item_reference" || hasResourceID(item) {
+		return true
+	}
+	// File parts, hosted tool results and output-text citations are structured protocol fields.
+	// Function output strings and arbitrary client data stay opaque.
+	for _, field := range []string{"content", "output", "results"} {
+		parts := item.Get(field)
+		if !parts.IsArray() {
+			continue
+		}
+		for _, part := range parts.Array() {
+			if hasResourceID(part) {
+				return true
+			}
+			for _, annotation := range part.Get("annotations").Array() {
+				if hasResourceID(annotation) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func buildOpenAIWSCurrentTurnRetryPayload(
 	payload []byte,
 	fullInput []json.RawMessage,
 	fullInputExists bool,
 	originalModel string,
 ) ([]byte, bool, error) {
-	if !fullInputExists {
+	if !fullInputExists || gjson.GetBytes(payload, "conversation").Type != gjson.Null {
 		return nil, false, nil
+	}
+	for _, item := range fullInput {
+		if gjson.GetBytes(item, "type").String() == "item_reference" {
+			return nil, false, nil
+		}
 	}
 	retryPayload, err := setOpenAIWSPayloadInputSequence(payload, fullInput, true)
 	if err != nil {

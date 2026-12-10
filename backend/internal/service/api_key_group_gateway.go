@@ -14,15 +14,16 @@ import (
 // upstream attempt. Probes reuse scheduler gates without acquiring a slot,
 // binding a session, incrementing RPM or sending an upstream request.
 type APIKeyGroupRequest struct {
-	Model           string
-	Platform        string
-	Path            string
-	ForcePlatform   bool
-	ImageCapability OpenAIImagesCapability
-	ImageSize       string
-	Capability      OpenAIEndpointCapability
-	WebSocket       bool
-	BoundAccountID  int64
+	Model                string
+	Platform             string
+	Path                 string
+	ForcePlatform        bool
+	GenericCompositePool bool // The full pool dispatches through the generic gateway.
+	ImageCapability      OpenAIImagesCapability
+	ImageSize            string
+	Capability           OpenAIEndpointCapability
+	WebSocket            bool
+	BoundAccountID       int64
 }
 
 // APIKeyGroupModelUnavailableError is a persistent model rejection. Routing
@@ -62,10 +63,14 @@ func (s *GatewayService) ProbeAPIKeyGroup(ctx context.Context, key *APIKey, req 
 	if s.checkChannelPricingRestriction(ctx, key.GroupID, req.Model) {
 		return false, nil
 	}
-	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, req.Model)
-	model := mapping.MappedModel
-	if model == "" {
-		model = req.Model
+	model := req.Model
+	if !GenericCompositePoolActive(ctx) {
+		mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, req.Model)
+		if mapping.MappedModel != "" {
+			model = mapping.MappedModel
+		}
+	} else {
+		ctx = s.withCompositePoolQuotaAutoPauseContext(ctx)
 	}
 	accounts, mixed, err := s.listSchedulableAccounts(ctx, key.GroupID, req.Platform, req.ForcePlatform)
 	if err != nil {
@@ -79,8 +84,11 @@ func (s *GatewayService) ProbeAPIKeyGroup(ctx context.Context, key *APIKey, req 
 			req.BoundAccountID > 0 && a.ID != req.BoundAccountID {
 			continue
 		}
+		if req.GenericCompositePool && strings.HasSuffix(req.Path, "/count_tokens") && !GenericCompositePoolCountableAccount(a) {
+			continue
+		}
 		if !s.isAccountSchedulableForSelection(a) || !s.isAccountAllowedForPlatform(a, req.Platform, mixed) ||
-			!s.isModelSupportedByAccountWithContext(ctx, a, model) || !s.isAccountSchedulableForModelSelection(ctx, a, model) ||
+			!s.gatewaySchedulingModelSupported(ctx, a, model) || !s.isAccountSchedulableForModelSelection(ctx, a, model) ||
 			!s.isAccountSchedulableForQuota(a) || !s.isAccountSchedulableForWindowCost(ctx, a, false) ||
 			!s.isAccountSchedulableForRPM(ctx, a, false) || !s.isGatewayAccountProfitEligible(ctx, a) ||
 			s.isStickyAccountUpstreamRestricted(ctx, key.GroupID, a, model) {
@@ -109,10 +117,12 @@ func (s *OpenAIGatewayService) ProbeAPIKeyGroup(ctx context.Context, key *APIKey
 	if s.checkChannelPricingRestriction(ctx, key.GroupID, req.Model) {
 		return false, nil
 	}
-	mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, req.Model)
-	model := mapping.MappedModel
-	if model == "" {
-		model = req.Model
+	model := req.Model
+	if !openAICompositePoolActive(ctx) {
+		mapping, _ := s.ResolveChannelMappingAndRestrict(ctx, key.GroupID, req.Model)
+		if mapping.MappedModel != "" {
+			model = mapping.MappedModel
+		}
 	}
 	accounts, err := s.listSchedulableAccounts(ctx, key.GroupID, req.Platform)
 	if err != nil {

@@ -28,6 +28,10 @@ const (
 // custom base path. In particular /prefix/v1/v1beta/models/... becomes
 // /prefix/v1/responses, not /prefix/v1/v1/responses.
 func prepareGeminiOpenAIRequest(req *http.Request, account *Account) (*http.Request, error) {
+	return prepareGeminiOpenAIRequestWithControls(req, account, nil)
+}
+
+func prepareGeminiOpenAIRequestWithControls(req *http.Request, account *Account, controls map[string]json.RawMessage) (*http.Request, error) {
 	if account == nil || !account.IsGeminiOpenAIUpstream() {
 		return req, nil
 	}
@@ -73,6 +77,19 @@ func prepareGeminiOpenAIRequest(req *http.Request, account *Account) (*http.Requ
 	converted, err := apicompat.GeminiToOpenAIRequest(body, model, action == "streamGenerateContent", account.GetGeminiUpstreamProtocol())
 	if err != nil {
 		return fail(err)
+	}
+	if len(controls) > 0 {
+		var request map[string]json.RawMessage
+		if err := json.Unmarshal(converted, &request); err != nil {
+			return fail(err)
+		}
+		for key, value := range controls {
+			request[key] = value
+		}
+		converted, err = json.Marshal(request)
+		if err != nil {
+			return fail(err)
+		}
 	}
 	target := *req.URL
 	target.Path = strings.TrimRight(target.Path[:offset], "/")

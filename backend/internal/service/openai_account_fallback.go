@@ -14,22 +14,19 @@ type openAIAccountAcquireOnlyKey struct{}
 type openAIAccountPrefetchKey struct{}
 
 type openAIAccountPrefetch struct {
-	groupID  int64
-	platform string
-	accounts []Account
-	consumed bool
+	groupID int64
+	buckets map[string][]Account
 }
 
 func takeOpenAIAccountPrefetch(ctx context.Context, groupID *int64, platform string) ([]Account, bool) {
 	prefetch, _ := ctx.Value(openAIAccountPrefetchKey{}).(*openAIAccountPrefetch)
-	if prefetch == nil || prefetch.consumed || groupID == nil || prefetch.groupID != *groupID || prefetch.platform != platform {
+	if prefetch == nil || groupID == nil || prefetch.groupID != *groupID {
 		return nil, false
 	}
-	// Transfer ownership once; later pool and proxy retries must reload accounts.
-	prefetch.consumed = true
-	accounts := prefetch.accounts
-	prefetch.accounts = nil
-	return accounts, true
+	// Each raw bucket is consumed once. Later pool and proxy retries reload it.
+	accounts, ok := prefetch.buckets[platform]
+	delete(prefetch.buckets, platform)
+	return accounts, ok
 }
 
 func withOpenAIAccountAcquireOnly(ctx context.Context) context.Context {
@@ -50,21 +47,34 @@ func (s *OpenAIGatewayService) selectOpenAIAccountPools(
 	if groupID == nil || accountFallbackPoolSet(ctx) {
 		return selectPool(ctx, excludedIDs)
 	}
-	platform = NormalizeOpenAICompatiblePlatform(platform)
-	accounts, err := s.loadSchedulableOpenAIAccounts(ctx, groupID, platform)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, OpenAIAccountScheduleDecision{}, err
 	}
+	platforms := []string{NormalizeOpenAICompatiblePlatform(platform)}
+	if openAICompositePoolActive(ctx) {
+		platforms = CompositeCandidatePlatformsFromContext(ctx)
+	}
+	prefetch := &openAIAccountPrefetch{groupID: *groupID, buckets: make(map[string][]Account, len(platforms))}
 	hasFallback := false
-	for i := range accounts {
-		if _, excluded := excludedIDs[accounts[i].ID]; !excluded && accounts[i].IsFallbackForGroup(groupID) {
-			hasFallback = true
-			break
+	for _, candidatePlatform := range platforms {
+		if compositePoolPlatformDenied(ctx, candidatePlatform) {
+			continue
+		}
+		accounts, err := s.loadSchedulableOpenAIAccounts(ctx, groupID, candidatePlatform)
+		if err != nil {
+			return nil, OpenAIAccountScheduleDecision{}, err
+		}
+		prefetch.buckets[candidatePlatform] = accounts
+		if !hasFallback {
+			for i := range accounts {
+				if _, excluded := excludedIDs[accounts[i].ID]; !excluded && accounts[i].IsFallbackForGroup(groupID) {
+					hasFallback = true
+					break
+				}
+			}
 		}
 	}
-	ctx = context.WithValue(ctx, openAIAccountPrefetchKey{}, &openAIAccountPrefetch{
-		groupID: *groupID, platform: platform, accounts: accounts,
-	})
+	ctx = context.WithValue(ctx, openAIAccountPrefetchKey{}, prefetch)
 	primaryCtx := withAccountFallbackPool(ctx, groupID, false)
 	// Groups without backups retain their existing sticky wait behavior.
 	if !hasFallback {

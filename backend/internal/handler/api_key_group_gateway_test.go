@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -73,6 +74,51 @@ func (r groupProbeAccountRepo) ListSchedulableByGroupIDAndPlatform(ctx context.C
 
 func (r groupProbeAccountRepo) ListSchedulableByGroupIDAndPlatforms(context.Context, int64, []string) ([]service.Account, error) {
 	return r.accounts, nil
+}
+
+func TestAPIKeyGroupProbeScopesCompositeCapacityToEachPlatform(t *testing.T) {
+	const model = "shared-alias"
+	key := &service.APIKey{Group: &service.Group{ID: 4, Platform: service.PlatformComposite, Status: service.StatusActive, Hydrated: true}, User: &service.User{ID: 1}}
+	key.GroupID = &key.Group.ID
+	repo := groupProbeAccountRepo{codexModelsFailoverAccountRepo{accounts: []service.Account{
+		{ID: 17, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive,
+			Schedulable: true, Concurrency: 1, Credentials: map[string]any{"model_mapping": map[string]any{model: model}}},
+		// The pool resolver found exact claims. A healthy wildcard account in
+		// the same platform as an unavailable exact claimant cannot stand in.
+		{ID: 18, Platform: service.PlatformAnthropic, Type: service.AccountTypeAPIKey, Status: service.StatusActive,
+			Schedulable: true, Concurrency: 1, Credentials: map[string]any{"model_mapping": map[string]any{"shared-*": "wildcard"}}},
+	}}}
+	for _, tc := range []struct {
+		firstPlatform string
+		generic       bool
+	}{
+		{service.PlatformGrok, false},
+		{service.PlatformAnthropic, true},
+	} {
+		t.Run(tc.firstPlatform, func(t *testing.T) {
+			h := newGatewayModelsHandlerForTest(repo)
+			if !tc.generic {
+				h.openAIGatewayService = service.NewOpenAIGatewayService(repo, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+			}
+			platforms := []string{tc.firstPlatform, service.PlatformOpenAI}
+			ctx := service.WithCompositeRouteDecision(context.WithValue(t.Context(), ctxkey.Group, key.Group), service.CompositeRouteDecision{
+				Matched: true, PublicModel: model, Source: service.CompositeRouteSourceAccountPool,
+				CandidatePlatforms: platforms, RequiredClaimStrength: service.CompositeClaimExplicit,
+			})
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			for _, platform := range platforms {
+				req := service.APIKeyGroupRequest{Model: model, Path: c.Request.URL.Path, Platform: platform, GenericCompositePool: tc.generic}
+				available, global, err := h.ProbeAPIKeyGroup(ctx, key, req, c, nil)
+				require.NoError(t, err)
+				require.False(t, global)
+				require.Equal(t, platform == service.PlatformOpenAI, available)
+			}
+			require.Equal(t, platforms, service.CompositeCandidatePlatformsFromContext(ctx))
+			_, pinned := service.ResolvedTargetPlatformFromContext(ctx)
+			require.False(t, pinned)
+		})
+	}
 }
 
 func TestAPIKeyGroupProbePreservesNativeClaudeModels(t *testing.T) {

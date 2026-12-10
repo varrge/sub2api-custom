@@ -383,6 +383,7 @@ func TestOpenAIGatewayService_SelectAccountByPreviousResponseID_CapabilityMismat
 		nil,
 		OpenAIEndpointCapabilityEmbeddings,
 		false,
+		OpenAIUpstreamTransportAny,
 	)
 	require.NoError(t, err)
 	require.Nil(t, selection)

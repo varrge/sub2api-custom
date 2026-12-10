@@ -21,8 +21,16 @@ func (h *GatewayHandler) ProbeAPIKeyGroup(ctx context.Context, key *service.APIK
 	// ordered choice is committed. Candidate context must stay request-private.
 	candidate := c.Copy()
 	candidate.Request = c.Request.Clone(ctx)
-	if req.Platform == service.PlatformOpenAI && strings.Contains(req.Path, "/messages") && !allowOpenAICompatibleMessagesDispatch(candidate, key) {
+	pool := service.GenericCompositePoolActive(ctx)
+	openAIMessagesGate := req.Platform == service.PlatformOpenAI || pool && !req.GenericCompositePool
+	if openAIMessagesGate && strings.Contains(req.Path, "/messages") && !allowOpenAICompatibleMessagesDispatch(candidate, key) {
 		return false, false, nil
+	}
+	if pool {
+		// Group-wide policy and model mapping use the full pool in candidate.
+		// Only this capability check sees a single bucket, preserving the
+		// scheduler's pool membership and account claim checks.
+		ctx = service.WithCompositeCandidatePlatforms(ctx, []string{req.Platform})
 	}
 	if (strings.Contains(req.Path, "/live") || strings.Contains(req.Path, "/realtime/calls")) && !liveEnabledForAPIKey(key) {
 		return false, false, nil
@@ -68,7 +76,7 @@ func (h *GatewayHandler) ProbeAPIKeyGroup(ctx context.Context, key *service.APIK
 		req.Capability = service.OpenAIEndpointCapabilityChatCompletions
 	}
 	switch {
-	case domain.UsesOpenAIGateway(req.Platform):
+	case !req.GenericCompositePool && domain.UsesOpenAIGateway(req.Platform):
 		if h.openAIGatewayService == nil {
 			return false, false, service.ErrNoAvailableAccounts
 		}

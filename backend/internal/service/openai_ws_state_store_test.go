@@ -10,6 +10,31 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestValidateOpenAIWSTurnParent(t *testing.T) {
+	svc := &OpenAIGatewayService{}
+	ctx := context.Background()
+	store := svc.getOpenAIWSStateStore()
+	require.NoError(t, store.BindHTTPResponseOwner(ctx, 1, "resp_owned", 2, 3, time.Minute))
+	require.NoError(t, store.BindResponseAccount(ctx, 1, "resp_owned", 4, time.Minute))
+	for _, tc := range []struct {
+		name                      string
+		group, user, key, account int64
+		want                      bool
+	}{
+		{"owned", 1, 2, 3, 4, true},
+		{"same tenant other key", 1, 2, 5, 4, true},
+		{"other group", 7, 2, 3, 4, false},
+		{"other tenant same account", 1, 9, 3, 4, false},
+		{"other account same tenant", 1, 2, 3, 8, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ok, err := svc.ValidateOpenAIWSTurnParent(ctx, tc.group, "resp_owned", tc.user, tc.key, tc.account)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, ok)
+		})
+	}
+}
+
 func TestOpenAIWSStateStore_BindGetDeleteResponseAccount(t *testing.T) {
 	cache := &stubGatewayCache{}
 	store := NewOpenAIWSStateStore(cache)

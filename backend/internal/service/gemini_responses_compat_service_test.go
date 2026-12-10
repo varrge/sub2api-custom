@@ -51,7 +51,7 @@ func TestGeminiForwardAsResponses_NativeNonStreaming(t *testing.T) {
 	svc, upstream, account, c, rec, body := geminiResponsesTestSetup(t, false, strings.NewReader(upstreamBody))
 	originalWriter := c.Writer
 
-	result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.Same(t, originalWriter, c.Writer)
 	require.Equal(t, "public-model", result.Model)
@@ -116,7 +116,7 @@ func TestGeminiForwardAsResponses_StreamsBeforeUpstreamFinishes(t *testing.T) {
 			require.NotContains(t, rec.Body.String(), `"type":"response.completed"`)
 		}
 	}
-	result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.True(t, result.Stream)
 	require.Equal(t, 6, result.Usage.InputTokens)
@@ -155,7 +155,7 @@ func TestGeminiForwardAsResponses_TruncatedStreamRetainsUsageWithoutSuccess(t *t
 				finalErr: readErr,
 			}
 			svc, upstream, account, c, rec, body := geminiResponsesTestSetup(t, true, reader)
-			result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+			result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 			require.Error(t, err)
 			require.NotNil(t, result)
 			require.Equal(t, 5, result.Usage.InputTokens)
@@ -185,7 +185,7 @@ func TestGeminiForwardAsResponses_ClientCancellationRetainsUsage(t *testing.T) {
 			cancel()
 		}
 	}
-	result, err := svc.ForwardAsResponses(ctx, c, account, body, nil)
+	result, err := svc.ForwardAsResponses(ctx, c, account, body)
 	require.ErrorIs(t, err, context.Canceled)
 	require.NotNil(t, result)
 	require.True(t, result.ClientDisconnect)
@@ -198,7 +198,7 @@ func TestGeminiForwardAsResponses_ClientCancellationRetainsUsage(t *testing.T) {
 func TestGeminiForwardAsResponses_UpstreamStreamErrorDoesNotComplete(t *testing.T) {
 	upstreamBody := "data: {\"error\":{\"code\":429,\"message\":\"quota exhausted\"}}\n\n"
 	svc, _, account, c, rec, body := geminiResponsesTestSetup(t, true, strings.NewReader(upstreamBody))
-	result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.Error(t, err)
 	require.Nil(t, result)
 	require.NotContains(t, rec.Body.String(), "event: response.completed\n")
@@ -208,7 +208,7 @@ func TestGeminiForwardAsResponses_UpstreamStreamErrorDoesNotComplete(t *testing.
 func TestGeminiForwardAsResponses_TokenLimitKeepsIncompleteStatus(t *testing.T) {
 	upstreamBody := `data: {"candidates":[{"content":{"parts":[{"text":"partial"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2}}` + "\n\n"
 	svc, _, account, c, rec, body := geminiResponsesTestSetup(t, true, strings.NewReader(upstreamBody))
-	result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.NoError(t, err)
 	require.Equal(t, 2, result.Usage.OutputTokens)
 	events := geminiResponsesTestEvents(t, rec.Body.String())
@@ -225,7 +225,7 @@ func TestGeminiForwardAsResponses_RestoresClientTools(t *testing.T) {
 			}
 			svc, upstream, account, c, rec, _ := geminiResponsesTestSetup(t, stream, strings.NewReader(upstreamBody))
 			body := `{"model":"public-model","input":"hi","tools":[{"type":"namespace","name":"codex_app","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}]},{"type":"custom","name":"exec"}],"stream":` + map[bool]string{false: "false", true: "true"}[stream] + `}`
-			result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body), nil)
+			result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body))
 			require.NoError(t, err)
 			require.NotNil(t, result)
 			sent, err := io.ReadAll(upstream.lastReq.Body)
@@ -263,7 +263,7 @@ func TestGeminiForwardAsResponses_RestoresClientTools(t *testing.T) {
 func TestGeminiForwardAsResponses_TransportFailureLeavesFailoverUncommitted(t *testing.T) {
 	svc, upstream, account, c, rec, body := geminiResponsesTestSetup(t, true, strings.NewReader(""))
 	upstream.err = io.ErrUnexpectedEOF
-	result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.Nil(t, result)
 	var failover *UpstreamFailoverError
 	require.ErrorAs(t, err, &failover)
@@ -278,7 +278,7 @@ func TestGeminiForwardAsResponses_RejectsInvalidRequestBeforeUpstream(t *testing
 		`{"model":"public-model","input":"hi","tools":[{"type":"custom","name":"exec"}]} {"model":"other"}`,
 	} {
 		svc, upstream, account, c, rec, _ := geminiResponsesTestSetup(t, false, strings.NewReader(""))
-		result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body), nil)
+		result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body))
 		require.Error(t, err)
 		require.Nil(t, result)
 		require.Zero(t, upstream.calls)
@@ -291,7 +291,7 @@ func TestGeminiForwardAsResponses_HTTPErrorUsesResponsesEnvelope(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		svc, upstream, account, c, rec, body := geminiResponsesTestSetup(t, stream, strings.NewReader(`{"error":{"message":"bad input"}}`))
 		upstream.response.StatusCode = http.StatusBadRequest
-		result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+		result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 		require.Error(t, err)
 		require.Nil(t, result)
 		require.GreaterOrEqual(t, rec.Code, http.StatusBadRequest)
@@ -328,7 +328,7 @@ func TestGeminiForwardAsResponses_OpenAIUpstreamProtocols(t *testing.T) {
 					upstream.response.Header.Set("Content-Type", "text/event-stream")
 				}
 				body := `{"model":"public-model","input":"hi","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{"q":{"type":"string"}}}}],"stream":` + map[bool]string{false: "false", true: "true"}[stream] + `}`
-				result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body), nil)
+				result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(body))
 				require.NoError(t, err)
 				require.Equal(t, 1, upstream.calls)
 				require.Equal(t, endpoint, upstream.lastReq.URL.Path)
@@ -409,7 +409,7 @@ func TestGeminiForwardAsResponses_PreservesOpenAIGenerationControls(t *testing.T
 						"text":                map[string]any{"format": map[string]any{"type": "json_schema", "name": "answer", "description": "An answer", "strict": true, "schema": map[string]any{"type": "object", "properties": map[string]any{"answer": map[string]string{"type": "string"}}, "required": []string{"answer"}, "additionalProperties": false}}},
 					})
 					require.NoError(t, err)
-					result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+					result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 					require.NoError(t, err, rec.Body.String())
 					require.NotNil(t, result)
 					require.NotNil(t, result.ReasoningEffort)
@@ -463,7 +463,7 @@ func TestGeminiForwardAsResponses_ReasoningEffortValues(t *testing.T) {
 				account.Credentials["gemini_upstream_protocol"] = protocol
 				account.Credentials["base_url"] = "https://upstream.example"
 				body := []byte(`{"model":"public-model","input":"hi","reasoning":{"effort":"` + effort + `"}}`)
-				result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+				result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 				require.NoError(t, err, rec.Body.String())
 				require.Equal(t, effort, *result.ReasoningEffort)
 				sent, err := io.ReadAll(upstream.lastReq.Body)
@@ -498,7 +498,7 @@ func TestGeminiForwardAsResponses_RejectsUnsupportedOpenAIControls(t *testing.T)
 				account.Credentials["gemini_upstream_protocol"] = protocol
 				account.Credentials["base_url"] = "https://upstream.example"
 				body := []byte(`{"model":"public-model","input":"hi",` + fields + `}`)
-				result, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+				result, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 				require.Error(t, err)
 				require.Nil(t, result)
 				require.Equal(t, http.StatusBadRequest, rec.Code)
@@ -513,7 +513,7 @@ func TestGeminiForwardAsResponses_ChatRejectsUnrepresentableSummaryAndVerbosity(
 		svc, upstream, account, c, rec, _ := geminiResponsesTestSetup(t, false, strings.NewReader(""))
 		account.Credentials["gemini_upstream_protocol"] = GeminiUpstreamChatCompletions
 		account.Credentials["base_url"] = "https://upstream.example"
-		result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(`{"model":"public-model","input":"hi",`+fields+`}`), nil)
+		result, err := svc.ForwardAsResponses(context.Background(), c, account, []byte(`{"model":"public-model","input":"hi",`+fields+`}`))
 		require.Error(t, err)
 		require.Nil(t, result)
 		require.Equal(t, http.StatusBadRequest, rec.Code)
@@ -526,10 +526,44 @@ func TestGeminiForwardAsResponses_RetainsResponsesSummaryWithoutInventingEffort(
 	account.Credentials["gemini_upstream_protocol"] = GeminiUpstreamResponses
 	account.Credentials["base_url"] = "https://upstream.example"
 	body := []byte(`{"model":"public-model","input":"hi","reasoning":{"summary":"detailed"},"text":{"verbosity":"low"}}`)
-	_, err := svc.ForwardAsResponses(context.Background(), c, account, body, nil)
+	_, err := svc.ForwardAsResponses(context.Background(), c, account, body)
 	require.NoError(t, err, rec.Body.String())
 	sent, err := io.ReadAll(upstream.lastReq.Body)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"summary":"detailed"}`, gjson.GetBytes(sent, "reasoning").Raw)
 	require.JSONEq(t, `{"verbosity":"low"}`, gjson.GetBytes(sent, "text").Raw)
+}
+
+func TestGeminiForwardAsResponses_ReplaysHistoryAcrossUpstreamProtocols(t *testing.T) {
+	svc, upstream, account, firstContext, firstResponse, body := geminiResponsesTestSetup(t, false, strings.NewReader(""))
+	upstream.response = geminiOpenAIForwardFixture(GeminiUpstreamResponses, false)
+	account.Credentials["gemini_upstream_protocol"] = GeminiUpstreamResponses
+	account.Credentials["base_url"] = "https://upstream.example"
+	SetOpenAIHTTPResponseOwner(firstContext, 12, 34)
+	_, err := svc.ForwardAsResponses(context.Background(), firstContext, account, body)
+	require.NoError(t, err)
+	previousID := gjson.GetBytes(firstResponse.Body.Bytes(), "id").String()
+	require.NotEmpty(t, previousID)
+
+	secondBody, err := json.Marshal(map[string]any{
+		"model": "public-model", "input": "continue", "previous_response_id": previousID,
+		"reasoning": map[string]string{"effort": "low"},
+	})
+	require.NoError(t, err)
+	secondContext, _ := gin.CreateTestContext(httptest.NewRecorder())
+	secondContext.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(string(secondBody)))
+	SetOpenAIHTTPResponseOwner(secondContext, 12, 34)
+	account.Credentials["gemini_upstream_protocol"] = GeminiUpstreamChatCompletions
+	upstream.response = geminiOpenAIForwardFixture(GeminiUpstreamChatCompletions, false)
+	_, err = svc.ForwardAsResponses(context.Background(), secondContext, account, secondBody)
+	require.NoError(t, err)
+	sent, err := io.ReadAll(upstream.lastReq.Body)
+	require.NoError(t, err)
+	require.Equal(t, "/v1/chat/completions", upstream.lastReq.URL.Path)
+	require.Equal(t, "low", gjson.GetBytes(sent, "reasoning_effort").String())
+	require.JSONEq(t, `["user","assistant","user"]`, gjson.GetBytes(sent, "messages.#.role").Raw)
+	messages := gjson.GetBytes(sent, "messages").Array()
+	for i, text := range []string{"hi", "hello", "continue"} {
+		require.Contains(t, messages[i].Get("content").String(), text)
+	}
 }

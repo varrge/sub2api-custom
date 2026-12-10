@@ -179,7 +179,7 @@ func (s *OpenAIGatewayService) GetGrokVoiceAccount(ctx context.Context, key *API
 	if err != nil {
 		return nil, err
 	}
-	if !account.IsSchedulable() || !openAIStickyAccountMatchesGroup(account, key.GroupID) {
+	if !account.IsSchedulable() || !account.matchesSchedulingGroup(key.GroupID) {
 		return nil, fmt.Errorf("custom voice's original account is unavailable")
 	}
 	return account, nil

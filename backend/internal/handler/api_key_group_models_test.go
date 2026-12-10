@@ -265,7 +265,7 @@ func TestMultiGroupCodexCatalogRetainsLaterGroupVisionAndDirectEndpointShape(t *
 		2: {{ID: 2, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"shared": "gpt-5.6-sol", "vision": "gpt-5.6-sol"}}}},
 	}}}
 	h := newGatewayModelsHandlerForTest(repo)
-	for _, path := range []string{"/v1/models?client_version=test", "/backend-api/codex/models"} {
+	for _, path := range []string{"/v1/models?format=codex", "/v1/models?client_version=test", "/backend-api/codex/models"} {
 		t.Run(path, func(t *testing.T) {
 			w := serveMultiGroupCatalog(t, h, path, &service.Group{ID: 1, Platform: service.PlatformOpenAI}, &service.Group{ID: 2, Platform: service.PlatformOpenAI})
 			var response codexModelsResponseForTest
@@ -507,7 +507,7 @@ func TestMultiGroupCatalogTypeSafeOnlyInNativeDirectory(t *testing.T) {
 		require.Contains(t, w.Body.String(), `"id":"gpt-test"`)
 		w = serveMultiGroupCatalog(t, h, "/v1/models/jev-latest", groups...)
 		require.Contains(t, w.Body.String(), `"id":"jev-latest"`)
-		for _, path := range []string{"/v1/models?client_version=test", "/backend-api/codex/models"} {
+		for _, path := range []string{"/v1/models?format=codex", "/v1/models?client_version=test", "/backend-api/codex/models"} {
 			w = serveMultiGroupCatalog(t, h, path, groups...)
 			require.NotContains(t, w.Body.String(), "jev-latest")
 			require.Contains(t, w.Body.String(), `"slug":"gpt-test"`)

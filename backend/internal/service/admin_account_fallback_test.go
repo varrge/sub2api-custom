@@ -83,6 +83,25 @@ func TestAdminAccountFallbackCreateAndDuplicatePreserveGroupRoles(t *testing.T) 
 	require.Equal(t, "kept", duplicate.Extra["custom_setting"])
 }
 
+func TestAdminAccountFallbackChangeEndpointRequiresFreshTierOptIn(t *testing.T) {
+	for _, target := range []string{"https://new-relay.example/v1", "https://api.openai.com/v1"} {
+		t.Run(target, func(t *testing.T) {
+			groups := []int64{2}
+			account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, GroupIDs: groups,
+				Credentials: map[string]any{"base_url": "https://old-relay.example/v1"},
+				Extra:       map[string]any{AccountFallbackGroupIDsExtraKey: groups, OpenAIIgnoreDefaultServiceTierDowngradeExtraKey: true}}
+			repo := &fallbackAdminRepo{accountRepoStubForBulkUpdate: accountRepoStubForBulkUpdate{getByIDAccounts: map[int64]*Account{1: account}}}
+			svc := &adminServiceImpl{accountRepo: repo, groupRepo: &groupRepoStubForAdmin{getByID: &Group{ID: 2}}}
+			updated, err := svc.UpdateAccount(context.Background(), 1, &UpdateAccountInput{
+				Credentials: map[string]any{"base_url": target}, GroupIDs: &groups, SkipMixedChannelCheck: true,
+			})
+			require.NoError(t, err)
+			require.NotContains(t, updated.Extra, OpenAIIgnoreDefaultServiceTierDowngradeExtraKey)
+			require.True(t, updated.IsFallbackForGroup(&groups[0]))
+		})
+	}
+}
+
 func TestAdminAccountFallbackUpdatePreservesOmittedAndPrunesRemovedGroups(t *testing.T) {
 	for _, body := range []string{
 		`{"extra":{"custom_setting":"changed"}}`,

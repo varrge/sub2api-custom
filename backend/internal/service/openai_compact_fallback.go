@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 type openAICompactFallbackSignal struct {
@@ -238,6 +240,32 @@ func (s *OpenAIGatewayService) appendOpenAICompactFallbackRetryOps(
 	})
 }
 
+// A compact retry can select a model with different supported tiers and reasoning limits.
+// Reapply group and global policies using the tier that preceded the first model's policy.
+func (s *OpenAIGatewayService) applyCompactRetryPolicies(ctx context.Context, c *gin.Context, account *Account, model, originalTier string, body []byte) ([]byte, error) {
+	body, _, err := enforceOpenAIGPT63PersistentCeilingFromContext(ctx, account, model, body)
+	if err != nil {
+		if IsReasoningEffortPolicyDenied(err) {
+			writeOpenAIReasoningEffortPolicyDeniedResponse(c, err)
+		}
+		return nil, err
+	}
+	if originalTier != "" {
+		body, err = sjson.SetBytes(body, "service_tier", originalTier)
+	} else {
+		body, err = sjson.DeleteBytes(body, "service_tier")
+	}
+	if err != nil {
+		return nil, err
+	}
+	body, err = s.applyOpenAIFastPolicyToBody(ctx, account, model, body)
+	var blocked *OpenAIFastBlockedError
+	if errors.As(err, &blocked) {
+		writeOpenAIFastPolicyBlockedResponse(c, blocked)
+	}
+	return body, err
+}
+
 // prepareOpenAICompactFallbackRetry returns a body for one safe, same-account
 // retry. Callers invoke it only before any downstream response has been
 // written; it changes the model and deliberately leaves path, trigger, and
@@ -262,6 +290,10 @@ func (s *OpenAIGatewayService) prepareOpenAICompactFallbackRetry(
 		return currentBody, "", false
 	}
 	retryBody := ReplaceModelInBody(currentBody, fallbackModel)
+	retryBody, err := normalizeGPT63ResponsesRequest(retryBody, fallbackModel)
+	if err != nil {
+		return currentBody, "", false
+	}
 	if strings.EqualFold(strings.TrimSpace(gjson.GetBytes(retryBody, "model").String()), currentModel) {
 		return currentBody, "", false
 	}

@@ -3,7 +3,9 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -227,6 +230,115 @@ func TestOpenAIGatewayForwardRetriesExplicitNativeCompactHTTPFailureOnce(t *test
 	require.Equal(t, http.StatusBadRequest, events[0].UpstreamStatusCode)
 	require.Nil(t, events[0].ProxyID)
 	require.Equal(t, opsProxyNameDirect, events[0].ProxyName)
+}
+
+func TestOpenAICompactRetryReappliesFallbackModelPolicies(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		for _, tc := range []struct{ name, initial, fallback, clientTier, overLimit, wantFirstTier, wantRetryTier string }{
+			{"cap persistent and clear forced ultrafast", "gpt-6.2-sol", "gpt-6.3-astra", "", ReasoningEffortOverLimitDowngrade, "ultrafast", ""},
+			{"preserve explicit client ultrafast", "gpt-6.2-sol", "gpt-6.3-astra", "ultrafast", ReasoningEffortOverLimitDowngrade, "ultrafast", "ultrafast"},
+			{"restore client priority", "gpt-6.2-sol", "gpt-6.3-astra", "priority", ReasoningEffortOverLimitDowngrade, "ultrafast", "priority"},
+			{"deny persistent before retry", "gpt-6.2-sol", "gpt-6.3-astra", "", ReasoningEffortOverLimitDeny, "ultrafast", ""},
+			{"force ultrafast on eligible fallback", "gpt-6.3-astra", "gpt-6.2-sol", "", ReasoningEffortOverLimitDowngrade, "", "ultrafast"},
+		} {
+			t.Run(fmt.Sprintf("%s/passthrough=%t", tc.name, passthrough), func(t *testing.T) {
+				group := &Group{ID: 1, Platform: PlatformOpenAI, Status: StatusActive, Hydrated: true,
+					MaxReasoningEffort: "high", MaxReasoningEffortOverLimit: tc.overLimit, ForcedServiceTier: OpenAIFastTierUltrafast}
+				ctx := context.WithValue(context.Background(), ctxkey.Group, group)
+				body := map[string]any{"model": tc.initial, "stream": false, "instructions": "compact", "input": []map[string]string{{"type": "compaction_trigger"}}}
+				if tc.fallback == "gpt-6.3-astra" {
+					body["reasoning"] = map[string]any{"experimental": map[string]any{"persistent": map[string]any{"deadline": "24h"}}}
+				}
+				if tc.clientTier != "" {
+					body["service_tier"] = tc.clientTier
+				}
+				payload, err := json.Marshal(body)
+				require.NoError(t, err)
+				c := newOpenAICompactFallbackTestContext(t, "/v1/responses")
+				c.Request = c.Request.WithContext(ctx)
+				MarkOpenAINativeCompactionV2(c)
+				upstream := &httpUpstreamRecorder{responses: []*http.Response{
+					{StatusCode: http.StatusBadRequest, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"error":{"code":"context_length_exceeded","message":"context window exceeded"}}`))},
+					{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"id":"resp_compact","status":"completed","output":[],"usage":{"input_tokens":1,"output_tokens":1}}`))},
+				}}
+				svc := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{OpenAICompactModel: tc.fallback}}, httpUpstream: upstream}
+				account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Credentials: map[string]any{"api_key": "test"}, Extra: map[string]any{"openai_passthrough": passthrough}}
+				result, err := svc.Forward(ctx, c, account, payload)
+				require.NotEmpty(t, upstream.bodies)
+				require.Equal(t, tc.wantFirstTier, gjson.GetBytes(upstream.bodies[0], "service_tier").String())
+				if tc.overLimit == ReasoningEffortOverLimitDeny {
+					require.Error(t, err)
+					require.True(t, IsReasoningEffortPolicyDenied(err))
+					require.Len(t, upstream.bodies, 1)
+					require.Equal(t, http.StatusForbidden, c.Writer.Status())
+					return
+				}
+				require.NoError(t, err)
+				require.Len(t, upstream.bodies, 2)
+				retry := upstream.bodies[1]
+				require.Equal(t, tc.fallback, gjson.GetBytes(retry, "model").String())
+				require.Equal(t, tc.wantRetryTier, gjson.GetBytes(retry, "service_tier").String())
+				require.Equal(t, tc.wantRetryTier, optionalStringValue(result.ServiceTier))
+				if tc.fallback == "gpt-6.3-astra" {
+					require.False(t, gjson.GetBytes(retry, "reasoning.experimental.persistent").Exists())
+					require.Equal(t, "high", gjson.GetBytes(retry, "reasoning.effort").String())
+					require.Equal(t, "high", optionalStringValue(result.ReasoningEffort))
+				}
+			})
+		}
+	}
+}
+
+func TestOpenAICompactRetryHonorsFallbackFastBlock(t *testing.T) {
+	const fallback = "gpt-6.3-astra"
+	ctx := context.Background()
+	settings := &OpenAIFastPolicySettings{
+		Rules: []OpenAIFastPolicyRule{{
+			ServiceTier: OpenAIFastTierPriority, Action: BetaPolicyActionBlock, Scope: BetaPolicyScopeAll,
+			ModelWhitelist: []string{fallback}, FallbackAction: BetaPolicyActionPass, ErrorMessage: "tier blocked",
+		}},
+	}
+	for _, passthrough := range []bool{false, true} {
+		for _, slotWaitPing := range []bool{false, true} {
+			t.Run(fmt.Sprintf("passthrough=%t/slotWaitPing=%t", passthrough, slotWaitPing), func(t *testing.T) {
+				body := []byte(`{"model":"gpt-6.2-sol","service_tier":"priority","stream":false,"instructions":"compact","input":[{"type":"compaction_trigger"}]}`)
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body)).WithContext(ctx)
+				MarkOpenAINativeCompactionV2(c)
+				if slotWaitPing {
+					c.Header("Content-Type", "text/event-stream")
+					_, err := c.Writer.WriteString(": ping\n\n")
+					require.NoError(t, err)
+					c.Writer.Flush()
+				}
+				upstream := &httpUpstreamRecorder{responses: []*http.Response{{
+					StatusCode: http.StatusBadRequest, Header: http.Header{"Content-Type": {"application/json"}},
+					Body: io.NopCloser(strings.NewReader(`{"error":{"code":"context_length_exceeded","message":"context window exceeded"}}`)),
+				}}}
+				svc := newOpenAIGatewayServiceWithSettings(t, settings)
+				svc.cfg = &config.Config{Gateway: config.GatewayConfig{OpenAICompactModel: fallback}}
+				svc.httpUpstream = upstream
+				account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "test"}, Extra: map[string]any{"openai_passthrough": passthrough}}
+				_, err := svc.Forward(ctx, c, account, body)
+				var blocked *OpenAIFastBlockedError
+				require.ErrorAs(t, err, &blocked)
+				require.Len(t, upstream.requests, 1)
+				require.True(t, IsResponseCommitted(c))
+				if slotWaitPing {
+					require.Equal(t, http.StatusOK, rec.Code)
+					events := parseCompactBridgeSSE(t, stripKeepaliveComments(rec.Body.String()))
+					require.Len(t, events, 1)
+					require.Equal(t, "response.failed", events[0][0])
+					require.Equal(t, "permission_error", gjson.Get(events[0][1], "response.error.code").String())
+					require.Equal(t, "tier blocked", gjson.Get(events[0][1], "response.error.message").String())
+				} else {
+					require.Equal(t, http.StatusForbidden, rec.Code)
+					require.JSONEq(t, `{"error":{"type":"permission_error","message":"tier blocked"}}`, rec.Body.String())
+				}
+			})
+		}
+	}
 }
 
 func compactFallbackManagedProxyAccount() (*Account, *Proxy) {

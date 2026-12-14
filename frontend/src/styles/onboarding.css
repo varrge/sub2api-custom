@@ -47,6 +47,16 @@
   color: #f3f4f6 !important;
 }
 
+/* Unanchored steps stay centered even while the viewport is resizing. */
+.driver-popover.theme-tour-popover.tour-centered {
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(440px, 90vw);
+  height: fit-content;
+  max-height: 90dvh;
+  overflow-y: auto !important;
+}
+
 /* 3. Header Area */
 .theme-tour-popover .driver-popover-title {
   display: flex !important;

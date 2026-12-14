@@ -108,6 +108,7 @@ export interface AdminEntitlementQuery {
   validity: EntitlementValidity
   search?: string
   group_id?: number
+  team_status?: GroupBuyTeam['status']
 }
 export interface EntitlementRef {
   kind: 'card' | 'legacy'

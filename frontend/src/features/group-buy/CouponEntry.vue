@@ -7,7 +7,7 @@
       aria-controls="month-card-coupon-input"
       :disabled="disabled"
       @click="expanded = !expanded"
-    >{{ t('groupBuy.couponPrompt') }}</button>
+    >{{ t(modelValue ? 'groupBuy.couponChange' : 'groupBuy.couponPrompt') }}</button>
     <form v-if="expanded" class="space-y-2" @submit.prevent="apply">
       <div class="flex gap-2">
         <input
@@ -65,6 +65,7 @@ function invalidate() {
   emit('update:modelValue', null)
 }
 function clear() {
+  expanded.value = false
   code.value = ''
   invalidate()
 }
@@ -80,7 +81,10 @@ async function apply() {
   emit('busy', true)
   try {
     const quote = await groupBuyAPI.previewCoupon(props.selection, code.value.trim())
-    if (current === version) emit('update:modelValue', quote)
+    if (current === version) {
+      expanded.value = false
+      emit('update:modelValue', quote)
+    }
   } catch (err) {
     if (current === version) error.value = extractApiErrorMessage(err, t('groupBuy.couponFailed'))
   } finally {

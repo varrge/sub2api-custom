@@ -148,13 +148,13 @@ export const adminGroupBuyAPI = {
   async teams() {
     return (await apiClient.get<GroupBuyTeam[]>('/admin/group-buy/teams')).data
   },
-  async team(code: string) {
+  async team(code: string, signal?: AbortSignal) {
     const [team, cards] = await Promise.all([
       apiClient.get<GroupBuyTeam>(
-        `/admin/group-buy/teams/${encodeURIComponent(code)}`
+        `/admin/group-buy/teams/${encodeURIComponent(code)}`, { signal }
       ),
       apiClient.get<MonthCard[]>(
-        `/admin/group-buy/teams/${encodeURIComponent(code)}/cards`
+        `/admin/group-buy/teams/${encodeURIComponent(code)}/cards`, { signal }
       )
     ])
     return { ...team.data, cards: cards.data }

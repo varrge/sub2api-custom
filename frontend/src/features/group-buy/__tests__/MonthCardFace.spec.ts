@@ -43,13 +43,21 @@ describe('shared month card appearance',()=>{
   })
   it('does not animate under reduced-motion settings',async()=>{
     const original=window.matchMedia
-    window.matchMedia=vi.fn(query=>({matches:query.includes('prefers-reduced-motion'),media:query,onchange:null,
+    window.matchMedia=vi.fn(query=>({matches:query.includes('prefers-reduced-motion') || query.includes('pointer: fine'),media:query,onchange:null,
       addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}))
     try{
       const w=mount(MonthCardFace,{props})
       await w.get('.month-card-stage').trigger('pointermove',{pointerType:'mouse',clientX:1,clientY:1})
-      expect(w.get('[data-testid="month-card-face"]').attributes('style')).not.toContain('rotateX')
+      await new Promise(requestAnimationFrame)
+      expect(w.get<HTMLElement>('[data-testid="month-card-face"]').element.style.transform).toBe('')
     }finally{window.matchMedia=original}
+  })
+  it('draws the remaining quota and marks a depleted week as low', () => {
+    const view = mount(MonthCardFace, { props: { ...props, card: { ...card, weekly_used_usd: 165, total_used_usd: 165 } } })
+    const [weekly, total] = view.findAll<HTMLElement>('.progress-fill')
+    expect(weekly.element.style.width).toBe('0%')
+    expect(weekly.classes()).toContain('is-low')
+    expect(total.element.style.width).toBe('75%')
   })
   it('keeps usable amount, both quota limits and the next reset inside the card',()=>{
     const w=mount(MonthCardFace,{props})

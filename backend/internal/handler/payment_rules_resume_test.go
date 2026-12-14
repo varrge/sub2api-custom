@@ -22,6 +22,16 @@ func TestMonthCardResumeUsesOriginalConsentPublication(t *testing.T) {
 	require.Zero(t, req.RulesPublication)
 }
 
+func TestMonthCardResumeChecksThePriceConfirmedBeforeRedirect(t *testing.T) {
+	req := CreateOrderRequest{PaymentType: payment.TypeWxpay, ExpectedCardPrice: 300}
+	claims := &service.WeChatPaymentResumeClaims{
+		OpenID: "open-id", PaymentType: payment.TypeWxpay, OrderType: payment.OrderTypeMonthCard,
+		ProductID: 7, Mode: "solo", Amount: "198.50",
+	}
+	require.NoError(t, applyWeChatPaymentResumeClaims(&req, claims))
+	require.Equal(t, 198.50, req.ExpectedCardPrice)
+}
+
 func TestMonthCardOAuthContextRejectsUnsignedConsent(t *testing.T) {
 	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "monthcard-test-only-oauth-signing-key")
 	h, client := newWeChatOAuthTestHandler(t, false)

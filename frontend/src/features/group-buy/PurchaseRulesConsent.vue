@@ -18,8 +18,8 @@
           <input
             type="checkbox"
             :checked="modelValue"
-            :disabled="checkboxDisabled"
-            :aria-describedby="hintId"
+            :disabled="disabled || !!readingId"
+            :aria-describedby="modelValue ? undefined : hintId"
             @change="onToggle"
           />
           <span>{{ t('groupBuy.rulesConsent') }}</span>
@@ -41,16 +41,15 @@
           </button>
         </template>
       </div>
-      <p
-        :id="hintId"
-        class="mt-1 text-xs"
-        :class="hasUnread ? 'text-amber-600 dark:text-amber-400' : 'text-green-600 dark:text-green-400'"
-      >
-        {{ hasUnread ? t('groupBuy.rulesReadHint') : t('groupBuy.rulesReadyHint') }}
+      <p v-if="!modelValue" :id="hintId" class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+        {{ t(unread.length ? 'groupBuy.rulesReadHint' : 'groupBuy.rulesReadyHint') }}
       </p>
     </template>
+    <p v-else class="gb-notice gb-notice-warn p-3" role="alert">{{ t('groupBuy.rulesNoPublished') }}</p>
     <RulesReadDialog
       :document="activeDocument"
+      :error="error"
+      :confirm-label="guided && unread.length === 1 ? t('groupBuy.readAndAgree') : undefined"
       :confirming="!!activeDocument && readingId === activeDocument.id"
       @close="closeDialog"
       @confirm="confirmRead"
@@ -71,6 +70,7 @@ import type { PublishedMonthCardRule } from '@/types/monthCardRules'
 const props = withDefaults(
   defineProps<{
     documents: PublishedMonthCardRule[]
+    publication?: number
     loading: boolean
     error: string
     modelValue: boolean
@@ -88,24 +88,20 @@ const { t } = useI18n()
 
 const hintId = `rules-consent-hint-${++consentCounter}`
 const activeId = ref('')
-const pendingReadId = ref('')
-
-const hasUnread = computed(() => props.documents.some((doc) => !doc.read_at))
-const checkboxDisabled = computed(
-  () =>
-    props.disabled ||
-    props.loading ||
-    !!props.error ||
-    !props.documents.length ||
-    hasUnread.value
-)
-const activeDocument = computed(
-  () => props.documents.find((doc) => doc.id === activeId.value) ?? null
-)
+const guided = ref(false)
+const pending = ref<{ doc: PublishedMonthCardRule; publication?: number; agree: boolean } | null>(null)
+const unread = computed(() => props.documents.filter(doc => !doc.read_at))
+const activeDocument = computed(() => props.documents.find(doc => doc.id === activeId.value) ?? null)
 
 function onToggle(event: Event) {
-  if (checkboxDisabled.value) return
-  emit('update:modelValue', (event.target as HTMLInputElement).checked)
+  const checkbox = event.target as HTMLInputElement
+  if (checkbox.checked && unread.value.length) {
+    checkbox.checked = false
+    guided.value = true
+    openDocument(unread.value[0])
+    return
+  }
+  emit('update:modelValue', checkbox.checked)
 }
 
 function openDocument(doc: PublishedMonthCardRule) {
@@ -114,69 +110,43 @@ function openDocument(doc: PublishedMonthCardRule) {
 
 function closeDialog() {
   activeId.value = ''
-  pendingReadId.value = ''
+  pending.value = null
+  guided.value = false
 }
 
 function confirmRead(doc: PublishedMonthCardRule) {
-  if (doc.read_at) {
-    closeDialog()
-    return
-  }
-  if (props.readingId) return
-  pendingReadId.value = doc.id
+  if (doc.read_at) return closeDialog()
+  if (props.readingId || props.disabled) return
+  pending.value = { doc, publication: props.publication, agree: guided.value && unread.value.length === 1 }
   emit('read', doc)
 }
 
-// 关闭弹窗只在服务端确认已读（read_at 更新）之后；失败保留红点与弹窗
-watch(
-  () => props.documents,
-  (documents) => {
-    if (pendingReadId.value) {
-      const doc = documents.find((item) => item.id === pendingReadId.value)
-      if (doc?.read_at) closeDialog()
-    }
-    if (activeId.value && !documents.some((item) => item.id === activeId.value)) {
-      closeDialog()
-    }
+// A fresh publication or checkout invalidates even a pending final confirmation.
+watch([() => props.publication, () => props.loading], closeDialog)
+watch(() => props.documents, documents => {
+  if (!activeDocument.value) return closeDialog()
+  if (!pending.value) return
+  const { doc, agree } = pending.value
+  if (doc.id !== activeId.value) return
+  if (pending.value.publication !== props.publication || doc.version !== activeDocument.value.version) return closeDialog()
+  if (!activeDocument.value.read_at) return
+  pending.value = null
+  if (guided.value && unread.value.length) {
+    openDocument(unread.value[0])
+    return
   }
-)
-
-// 已读请求结束但未更新 read_at：视为失败，解除等待状态，弹窗保持打开
-watch(
-  () => props.readingId,
-  (now, previous) => {
-    if (previous && !now && pendingReadId.value) {
-      const doc = props.documents.find((item) => item.id === pendingReadId.value)
-      if (!doc?.read_at) pendingReadId.value = ''
-    }
-  }
-)
+  if (agree && !props.error && !props.loading && documents.length) emit('update:modelValue', true)
+  closeDialog()
+})
+watch(() => props.readingId, id => { if (!id) pending.value = null }, { flush: 'post' })
 </script>
 
 <style scoped>
 .gb-rules-link {
-  color: rgb(22 163 74);
+  color: #8a5c24;
   text-decoration: underline;
   text-underline-offset: 3px;
-  transition: color 0.15s ease;
 }
-.gb-rules-link:hover:not(:disabled) {
-  color: rgb(21 128 61);
-}
-.gb-rules-link:focus-visible {
-  outline: 2px solid rgb(22 163 74 / 0.5);
-  outline-offset: 2px;
-  border-radius: 0.25rem;
-}
-.dark .gb-rules-link {
-  color: rgb(74 222 128);
-}
-.dark .gb-rules-link:hover:not(:disabled) {
-  color: rgb(134 239 172);
-}
-@media (prefers-reduced-motion: reduce) {
-  .gb-rules-link {
-    transition: none;
-  }
-}
+.dark .gb-rules-link { color: #e5b99a; }
+.gb-rules-link:focus-visible { outline: 2px solid #c9976f; outline-offset: 2px; }
 </style>

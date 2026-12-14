@@ -5,14 +5,14 @@
     </label>
     <div
       data-testid="payment-method-grid"
-      class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
+      class="payment-method-grid grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4"
     >
       <button
         v-for="method in sortedMethods"
         :key="method.type"
         type="button"
         :title="methodLabel(method)"
-        :disabled="!method.available"
+        :disabled="disabled || !method.available"
         :class="[
           'relative flex h-[60px] min-w-0 flex-col items-center justify-center rounded-lg border px-3 transition-all',
           !method.available
@@ -21,7 +21,7 @@
               ? methodSelectedClass(method.type)
               : 'border-gray-300 bg-white text-gray-700 hover:border-gray-400 dark:border-dark-600 dark:bg-dark-800 dark:text-gray-200 dark:hover:border-dark-500',
         ]"
-        @click="method.available && emit('select', method.type)"
+        @click="!disabled && method.available && emit('select', method.type)"
       >
         <span class="flex w-full min-w-0 items-center justify-center gap-2">
           <img :src="methodIcon(method.type)" :alt="methodLabel(method)" class="h-7 w-7 shrink-0 object-contain" />
@@ -62,6 +62,7 @@ export interface PaymentMethodOption {
 const props = defineProps<{
   methods: PaymentMethodOption[]
   selected: string
+  disabled?: boolean
 }>()
 
 const emit = defineEmits<{

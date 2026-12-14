@@ -4,6 +4,7 @@ import PaymentView from '../PaymentView.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import { formatPaymentAmount } from '@/components/payment/currency'
 import AmountInput from '@/components/payment/AmountInput.vue'
+import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import ProductCatalog from '@/features/group-buy/ProductCatalog.vue'
 import CouponEntry from '@/features/group-buy/CouponEntry.vue'
@@ -318,6 +319,7 @@ async function mountSubscriptionPlanList(planCount: number, rates: Record<number
         },
         Teleport: true,
         Transition: false,
+        RouterLink: true,
         ...(renderQuotaLadder ? { QuotaLadder: false } : {}),
       },
     },
@@ -879,8 +881,35 @@ describe('independent month-card checkout', () => {
     wrapper.getComponent(PurchaseRulesConsent).vm.$emit('update:modelValue', true)
     await flushPromises()
     await wrapper.get('button.btn-primary.w-full').trigger('click')
-    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ order_type: 'month_card', product_id: 41, mode, amount: 198, rules_accepted: true, rules_publication: 1 }))
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ order_type: 'month_card', product_id: 41, mode, amount: 198, expected_card_price: 198, rules_accepted: true, rules_publication: 1 }))
     expect(createOrder.mock.calls[0][0]).not.toHaveProperty('plan_id')
+    wrapper.unmount()
+  })
+
+  it('keeps the catalog group, clears consent and the quote on mode changes, and locks the mode for join links', async () => {
+    const wrapper = await mountSubscriptionPlanList(0, {}, 'group-buy')
+    wrapper.getComponent(ProductCatalog).vm.$emit('filter', 3)
+    expect(routerReplace).toHaveBeenCalledWith({ path: '/purchase', query: { tab: 'group-buy', group: '3' } })
+    routeState.query = { tab: 'group-buy', group: '3' }
+    wrapper.getComponent(ProductCatalog).vm.$emit('select', { product, mode: 'solo' })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('groupBuy.cnyOnly')
+    wrapper.getComponent(PurchaseRulesConsent).vm.$emit('update:modelValue', true)
+    wrapper.getComponent(CouponEntry).vm.$emit('update:modelValue', { code: 'SAVE', amount_cny: 180, original_cny: 198, discount_cny: 18 })
+    await flushPromises()
+    await wrapper.get('[data-testid="month-mode-create"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.getComponent(CouponEntry).props('selection').mode).toBe('create')
+    expect(wrapper.getComponent(CouponEntry).props('modelValue')).toBeNull()
+    expect(wrapper.getComponent(PurchaseRulesConsent).props('modelValue')).toBe(false)
+    expect(wrapper.findComponent(QuotaLadder).exists()).toBe(true)
+    await wrapper.get('[data-testid="back-to-catalog"]').trigger('click')
+    expect(wrapper.getComponent(ProductCatalog).props('groupId')).toBe(3)
+    wrapper.getComponent(ProductCatalog).vm.$emit('select', { product: team.product, team, mode: 'join' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="month-mode-solo"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(team.code)
+    expect(createOrder).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -899,7 +928,7 @@ describe('independent month-card checkout', () => {
     coupon.vm.$emit('busy', false)
     await flushPromises()
     expect(wrapper.text()).toContain('¥178.20')
-    expect(wrapper.get('span.line-through').text()).toBe('¥198.00')
+    expect(wrapper.get('[data-testid="month-card-list-price"].line-through').text()).toBe('¥198.00')
     await wrapper.get('button.btn-primary.w-full').trigger('click')
     expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ amount: 178.2, coupon_code: 'SAVE10', order_type: 'month_card', product_id: 41, mode: 'create' }))
     wrapper.unmount()
@@ -947,8 +976,44 @@ describe('independent month-card checkout', () => {
     expect(ladder.get('[data-test="original-rate"]').text()).toContain('0.3000')
     expect(ladder.get('[data-test="current-rate"]').text()).toContain('0.2700')
     expect(wrapper.text()).toContain('¥270.00')
-    expect(wrapper.get('span.line-through').text()).toBe('¥300.00')
+    expect(wrapper.get('[data-testid="month-card-list-price"].line-through').text()).toBe('¥300.00')
     expect(currentProduct.price_cny).toBe(198)
+    wrapper.getComponent(CouponEntry).vm.$emit('update:modelValue', null)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="month-card-list-price"]').text()).toBe('¥300.00')
+    expect(ladder.get('[data-test="current-rate"]').text()).toBe('0.3000')
+    expect(ladder.find('[data-test="original-rate"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="month-mode-solo"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="month-card-list-price"]').text()).toBe('¥300.00')
+    expect(wrapper.text()).not.toContain('¥198.00')
+    wrapper.getComponent(PurchaseRulesConsent).vm.$emit('update:modelValue', true)
+    await flushPromises()
+    createOrder.mockResolvedValue({ order_id: 93, amount: 300, pay_amount: 300, currency: 'CNY', qr_code: 'pay:93', expires_at: '2099-01-01T00:00:00Z' })
+    await wrapper.get('button.btn-primary.w-full').trigger('click')
+    await flushPromises()
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ mode: 'solo', amount: 300, expected_card_price: 300 }))
+    expect(currentProduct.price_cny).toBe(198)
+    wrapper.unmount()
+  })
+
+  it('locks the payment channel during checkout and returns to the catalog if the price changes', async () => {
+    const wrapper = await mountSubscriptionPlanList(0, {}, 'group-buy')
+    routeState.query.group = '3'
+    wrapper.getComponent(ProductCatalog).vm.$emit('select', { product, mode: 'create' })
+    await flushPromises()
+    wrapper.getComponent(PurchaseRulesConsent).vm.$emit('update:modelValue', true)
+    await flushPromises()
+    let rejectOrder!: (err: unknown) => void
+    createOrder.mockReturnValueOnce(new Promise((_, reject) => { rejectOrder = reject }))
+    await wrapper.get('button.btn-primary.w-full').trigger('click')
+    expect(wrapper.getComponent(PaymentMethodSelector).props('disabled')).toBe(true)
+    rejectOrder({ reason: 'MONTH_CARD_PRICE_CHANGED' })
+    await flushPromises()
+    expect(wrapper.getComponent(ProductCatalog).props('groupId')).toBe(3)
+    expect(wrapper.get('[role="alert"]').text()).toContain('groupBuy.priceChanged')
+    expect(createOrder).toHaveBeenCalledTimes(1)
+    expect(routerReplace).toHaveBeenCalledWith({ path: '/purchase', query: { tab: 'group-buy', group: '3' } })
     wrapper.unmount()
   })
 

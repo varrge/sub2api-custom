@@ -45,41 +45,54 @@ const isFrozen = computed(() => props.selected?.status === 'frozen')
 
 <template>
   <div class="mcw-container">
-    <section v-if="selected" class="mcw-hero" :aria-label="t('groupBuy.wallet.cardDetails')">
-      <MonthCardFace :card="selected" :holder="holder" :brand="brand" :appearance="appearance" :now="now" />
-      <div class="mcw-card-toolbar">
-        <p v-if="selected.card_kind !== 'gift' && selected.freeze_allowed !== false" class="mcw-freeze-help">{{ t('groupBuy.freezeHelp') }}</p>
-        <div class="mcw-actions">
-          <button v-if="selected.card_kind !== 'gift' && selected.freeze_allowed !== false" class="mcw-btn mcw-btn-outline" :disabled="saving || freezing || loading"
-            data-testid="wallet-freeze" @click="emit('freeze', selected)">{{ isFrozen ? t('groupBuy.thaw') : t('groupBuy.freeze') }}</button>
-          <button class="mcw-btn mcw-btn-primary" data-testid="wallet-details" @click="detailsOpen = true">{{ t('groupBuy.wallet.cardDetails') }}</button>
+    <div class="mcw-layout">
+      <section v-if="selected" class="mcw-hero" :aria-label="t('groupBuy.wallet.cardDetails')">
+        <label v-if="cards.length > 1" class="mb-3 flex items-center gap-3 lg:hidden">
+          <span class="gb-label shrink-0">{{ t('groupBuy.switchCard') }}</span>
+          <select class="input min-w-0 flex-1 truncate" :value="selected.id" data-testid="wallet-quick-switch"
+            @change="emit('select', Number(($event.target as HTMLSelectElement).value))">
+            <option v-for="card in cards" :key="card.id" :value="card.id">
+              {{ card.product_name }} · {{ card.code.slice(-6) }}{{ card.status === 'frozen' ? ` · ${t('groupBuy.frozen')}` : '' }}
+            </option>
+          </select>
+        </label>
+        <MonthCardFace :card="selected" :holder="holder" :brand="brand" :appearance="appearance" :now="now" />
+        <div class="mcw-card-toolbar">
+          <p v-if="selected.card_kind !== 'gift' && selected.freeze_allowed !== false" class="mcw-freeze-help">{{ t('groupBuy.freezeHelp') }}</p>
+          <div class="mcw-actions">
+            <button v-if="selected.card_kind !== 'gift' && selected.freeze_allowed !== false" class="mcw-btn mcw-btn-outline" :disabled="saving || freezing || loading"
+              data-testid="wallet-freeze" @click="emit('freeze', selected)">{{ isFrozen ? t('groupBuy.thaw') : t('groupBuy.freeze') }}</button>
+            <button class="mcw-btn mcw-btn-primary" data-testid="wallet-details" @click="detailsOpen = true">{{ t('groupBuy.wallet.cardDetails') }}</button>
+          </div>
         </div>
-      </div>
-      <div v-if="freezeError" class="mcw-error-text" role="alert">{{ freezeError }}</div>
-    </section>
+        <div v-if="freezeError" class="mcw-error-text" role="alert">{{ freezeError }}</div>
+      </section>
 
-    <!-- Wallet Strip Section -->
-    <div class="mcw-strip">
-      <div class="mcw-strip-header">
-        <h3 class="mcw-strip-title">{{ t('groupBuy.wallet.cardPack', { count: cards.length }) }}</h3>
-        <span class="mcw-strip-hint">{{ t('groupBuy.wallet.dragHint') }}</span>
-
-        <div class="mcw-strip-status" role="status" aria-live="polite">
-          <span v-if="saving" class="mcw-status-saving">{{ t('groupBuy.wallet.saving') }}</span>
-          <span v-else-if="orderError" class="mcw-status-error" role="alert">{{ orderError }}</span>
-          <span v-else-if="orderSaved" class="mcw-status-saved">{{ t('groupBuy.wallet.saved') }}</span>
+      <!-- Wallet Strip Section (same-screen on desktop) -->
+      <div class="mcw-strip gb-panel p-4 sm:p-5">
+        <div class="mcw-strip-header">
+          <div class="mcw-strip-heading">
+            <h3 class="mcw-strip-title">{{ t('groupBuy.wallet.cardPack', { count: cards.length }) }}</h3>
+            <div class="mcw-strip-status" role="status" aria-live="polite">
+              <span v-if="saving" class="mcw-status-saving">{{ t('groupBuy.wallet.saving') }}</span>
+              <span v-else-if="orderError" class="mcw-status-error" role="alert">{{ orderError }}</span>
+              <span v-else-if="orderSaved" class="mcw-status-saved">{{ t('groupBuy.wallet.saved') }}</span>
+            </div>
+          </div>
+          <p class="mcw-strip-hint">{{ t('groupBuy.wallet.dragHint') }}</p>
         </div>
-      </div>
 
-      <MonthCardWalletOrder
-        v-if="cards.length > 0"
-        :groups="groups"
-        :selected-id="selected?.id ?? null"
-        :saving="saving || freezing || loading"
-        @select="emit('select', $event)"
-        @reorder="(groupId, items) => emit('reorder', groupId, items)"
-        @dragging="emit('dragging', $event)"
-      />
+        <MonthCardWalletOrder
+          v-if="cards.length > 0"
+          :groups="groups"
+          :now="now"
+          :selected-id="selected?.id ?? null"
+          :saving="saving || freezing || loading"
+          @select="emit('select', $event)"
+          @reorder="(groupId, items) => emit('reorder', groupId, items)"
+          @dragging="emit('dragging', $event)"
+        />
+      </div>
     </div>
 
     <!-- Details Dialog -->

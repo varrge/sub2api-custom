@@ -199,6 +199,7 @@ export interface CreateOrderRequest {
   order_type: string
   plan_id?: number
   product_id?: number
+  expected_card_price?: number
   mode?: 'solo' | 'create' | 'join'
   team_code?: string
   coupon_code?: string

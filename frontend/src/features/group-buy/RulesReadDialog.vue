@@ -47,7 +47,8 @@
           <div
             class="flex flex-shrink-0 flex-wrap items-center justify-end gap-3 border-t border-gray-200 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-dark-700 sm:px-6 sm:py-4"
           >
-            <p v-if="!reachedBottom" class="mr-auto text-xs text-gray-500 dark:text-gray-400">
+            <p v-if="error" role="alert" class="mr-auto text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+            <p v-else-if="!reachedBottom" class="mr-auto text-xs text-gray-500 dark:text-gray-400">
               {{ t('groupBuy.ruleScrollHint') }}
             </p>
             <button
@@ -56,7 +57,7 @@
               :disabled="!reachedBottom || confirming"
               @click="confirm"
             >
-              {{ confirming ? t('common.processing') : t('groupBuy.ruleReadDone') }}
+              {{ confirming ? t('common.processing') : confirmLabel || t('groupBuy.ruleReadDone') }}
             </button>
           </div>
         </div>
@@ -76,7 +77,7 @@ import Icon from '@/components/icons/Icon.vue'
 import type { PublishedMonthCardRule } from '@/types/monthCardRules'
 
 const props = withDefaults(
-  defineProps<{ document: PublishedMonthCardRule | null; confirming?: boolean }>(),
+  defineProps<{ document: PublishedMonthCardRule | null; confirming?: boolean; confirmLabel?: string; error?: string }>(),
   { confirming: false }
 )
 const emit = defineEmits<{ close: []; confirm: [document: PublishedMonthCardRule] }>()
@@ -156,7 +157,7 @@ watch(
     if (open && id) {
       document.addEventListener('keydown', onKeydown)
       document.body?.classList.add('modal-open')
-      previousActiveElement = document.activeElement as HTMLElement
+      previousActiveElement ??= document.activeElement as HTMLElement
       await nextTick()
       if (bodyRef.value) bodyRef.value.scrollTop = 0
       observeGeometry()

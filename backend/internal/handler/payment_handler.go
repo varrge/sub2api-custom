@@ -264,6 +264,7 @@ type CreateOrderRequest struct {
 	OrderType         string  `json:"order_type"`
 	PlanID            int64   `json:"plan_id"`
 	ProductID         int64   `json:"product_id"`
+	ExpectedCardPrice float64 `json:"expected_card_price,omitempty"`
 	Mode              string  `json:"mode"`
 	TeamCode          string  `json:"team_code"`
 	CouponCode        string  `json:"coupon_code,omitempty"`
@@ -316,26 +317,27 @@ func (h *PaymentHandler) CreateOrder(c *gin.Context) {
 		wechatBrowser = false
 	}
 	result, err := h.paymentService.CreateOrder(c.Request.Context(), service.CreateOrderRequest{
-		UserID:           subject.UserID,
-		Amount:           req.Amount,
-		PaymentType:      req.PaymentType,
-		OpenID:           req.OpenID,
-		ClientIP:         c.ClientIP(),
-		IsMobile:         mobile,
-		IsWeChatBrowser:  wechatBrowser,
-		SrcHost:          c.Request.Host,
-		SrcURL:           c.Request.Referer(),
-		ReturnURL:        req.ReturnURL,
-		PaymentSource:    req.PaymentSource,
-		OrderType:        req.OrderType,
-		PlanID:           req.PlanID,
-		ProductID:        req.ProductID,
-		Mode:             req.Mode,
-		TeamCode:         req.TeamCode,
-		CouponCode:       req.CouponCode,
-		RulesAccepted:    req.RulesAccepted,
-		RulesPublication: req.RulesPublication,
-		Locale:           c.GetHeader("Accept-Language"),
+		UserID:            subject.UserID,
+		Amount:            req.Amount,
+		PaymentType:       req.PaymentType,
+		OpenID:            req.OpenID,
+		ClientIP:          c.ClientIP(),
+		IsMobile:          mobile,
+		IsWeChatBrowser:   wechatBrowser,
+		SrcHost:           c.Request.Host,
+		SrcURL:            c.Request.Referer(),
+		ReturnURL:         req.ReturnURL,
+		PaymentSource:     req.PaymentSource,
+		OrderType:         req.OrderType,
+		PlanID:            req.PlanID,
+		ProductID:         req.ProductID,
+		ExpectedCardPrice: req.ExpectedCardPrice,
+		Mode:              req.Mode,
+		TeamCode:          req.TeamCode,
+		CouponCode:        req.CouponCode,
+		RulesAccepted:     req.RulesAccepted,
+		RulesPublication:  req.RulesPublication,
+		Locale:            c.GetHeader("Accept-Language"),
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)
@@ -382,6 +384,9 @@ func applyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *service.WeC
 	if claims.OrderType == payment.OrderTypeMonthCard {
 		req.ProductID, req.Mode, req.TeamCode = claims.ProductID, claims.Mode, claims.TeamCode
 		req.CouponCode = claims.CouponCode
+		if claims.CouponCode == "" && strings.TrimSpace(claims.Amount) != "" {
+			req.ExpectedCardPrice = req.Amount
+		}
 		req.RulesAccepted, req.RulesPublication = claims.RulesAccepted, claims.RulesPublication
 	}
 	return nil

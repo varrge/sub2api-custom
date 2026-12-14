@@ -9,6 +9,22 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('PaymentMethodSelector', () => {
+  it('keeps the chosen channel while an order is being submitted', async () => {
+    const wrapper = mount(PaymentMethodSelector, {
+      props: {
+        selected: 'alipay', disabled: true,
+        methods: ['wxpay', 'alipay'].map(type => ({ type, fee_rate: 0, available: true })),
+      },
+    })
+    expect(wrapper.findAll('button').every(button => button.element.disabled)).toBe(true)
+    await wrapper.get('button[title="wxpay"]').trigger('click')
+    expect(wrapper.emitted('select')).toBeUndefined()
+    await wrapper.setProps({ disabled: false })
+    await wrapper.get('button[title="wxpay"]').trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['wxpay']])
+    wrapper.unmount()
+  })
+
   it('wraps large custom method collections without letting labels widen the selector', () => {
     const methods = Array.from({ length: 12 }, (_, index) => ({
       type: `custom_${index}`,

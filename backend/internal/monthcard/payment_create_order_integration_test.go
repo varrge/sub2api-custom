@@ -101,6 +101,13 @@ func TestMonthCardCreateOrderPersistsPurchaseConsentAndCoupon(t *testing.T) {
 			for _, doc := range rules.Documents {
 				require.NoError(t, store.ReadRule(ctx, user.ID, doc.ID, doc.Version))
 			}
+			if tc.couponCode == "" {
+				stale := req
+				stale.ExpectedCardPrice = product.PriceCNY - 10
+				_, err = svc.CreateOrder(ctx, stale)
+				require.Equal(t, "MONTH_CARD_PRICE_CHANGED", infraerrors.Reason(err))
+				require.Empty(t, requests, "a stale price must not reach the payment provider")
+			}
 			response, err := svc.CreateOrder(ctx, req)
 			require.NoError(t, err)
 			require.Equal(t, tc.amount, response.Amount)

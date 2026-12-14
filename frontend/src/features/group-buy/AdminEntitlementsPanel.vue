@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-4">
+  <section v-if="!initialTeam" class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">{{ t('groupBuy.entitlementsTitle') }}</h2>
@@ -53,7 +53,9 @@
       <Pagination v-if="total > 0" :total="total" :page="page" :page-size="pageSize" :show-page-size-selector="false"
         @update:page="page = $event" />
     </template>
+  </section>
 
+  <template v-if="!initialTeam || selectedTeam">
     <BaseDialog :show="!!selectedTeam" :title="`${t('groupBuy.teamCode')} ${selectedTeam?.code ?? ''}`" width="full" :close-on-escape="!quotaCards.length && !resetCards.length && !deleteCard" @close="closeTeam">
       <div v-if="selectedTeam" class="space-y-4">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -97,14 +99,14 @@
       v-model:draft="resetDraft" @close="closeReset" @save="saveReset" />
     <AdminMonthCardDeleteDialog :show="!!deleteCard" :card="deleteCard" :saving="deleteSaving" :error="deleteError"
       @close="closeDelete" @confirm="saveDelete" />
-  </section>
+  </template>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminGroupBuyAPI } from '@/api/groupBuy'
-import type { UsageResetDraft, QuotaAdjustmentDraft, QuotaAdjustmentRequest, AdminEntitlementQuery, AdminMonthCard, AdminTeamEntitlement, ChargeAllocation, EntitlementValidity, MonthCard } from '@/types/groupBuy'
+import type { UsageResetDraft, QuotaAdjustmentDraft, QuotaAdjustmentRequest, AdminEntitlementQuery, AdminMonthCard, AdminTeamEntitlement, GroupBuyTeam, ChargeAllocation, EntitlementValidity, MonthCard } from '@/types/groupBuy'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import AdminEntitlementTeamsTable from './AdminEntitlementTeamsTable.vue'
@@ -116,7 +118,8 @@ import AdminMonthCardDeleteDialog from './AdminMonthCardDeleteDialog.vue'
 import { cny } from './model'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
-defineProps<{ groups: { id: number; name: string }[] }>()
+const props = defineProps<{ groups?: { id: number; name: string }[]; initialTeam?: GroupBuyTeam }>()
+const emit = defineEmits<{ close: []; changed: [] }>()
 const { t } = useI18n()
 const scope = ref<'teams' | 'solo'>('teams')
 const validity = ref<EntitlementValidity>('active')
@@ -140,6 +143,10 @@ function query(): AdminEntitlementQuery {
   return { page: page.value, page_size: pageSize.value, validity: validity.value, search: search.value || undefined, group_id: groupId.value || undefined }
 }
 async function loadList() {
+  if (props.initialTeam) {
+    emit('changed')
+    return
+  }
   soloSelectedIds.value = []
   const request = ++listRequest
   listController?.abort()
@@ -171,9 +178,9 @@ function applySearch() {
   else { search.value = value; page.value = 1 }
 }
 watch([scope, validity, groupId, search, pageSize], () => { page.value = 1 }, { flush: 'sync' })
-watch([scope, validity, groupId, search, pageSize, page], loadList, { immediate: true })
+watch([scope, validity, groupId, search, pageSize, page], loadList, { immediate: !props.initialTeam })
 
-const selectedTeam = ref<AdminTeamEntitlement | null>(null)
+const selectedTeam = ref<GroupBuyTeam | null>(props.initialTeam ?? null)
 const members = ref<AdminMonthCard[]>([])
 const memberTotal = ref(0)
 const memberPage = ref(1)
@@ -181,8 +188,16 @@ const membersLoading = ref(false)
 const membersError = ref('')
 let membersController: AbortController | undefined
 let membersRequest = 0
-function inspectTeam(team: AdminTeamEntitlement) { closeUser(); selectedTeam.value = team; memberPage.value = 1 }
-function closeTeam() { if (quotaCards.value.length || resetCards.value.length || deleteCard.value) return; memberSelectedIds.value = []; closeUser(); selectedTeam.value = null; membersController?.abort(); ++membersRequest }
+function inspectTeam(team: GroupBuyTeam) { closeUser(); selectedTeam.value = team; memberPage.value = 1 }
+function closeTeam() {
+  if (quotaCards.value.length || resetCards.value.length || deleteCard.value) return
+  memberSelectedIds.value = []
+  closeUser()
+  selectedTeam.value = null
+  membersController?.abort()
+  ++membersRequest
+  if (props.initialTeam) emit('close')
+}
 async function loadMembers() {
   memberSelectedIds.value = []
   if (!selectedTeam.value) return
@@ -206,7 +221,7 @@ async function loadMembers() {
     if (request === membersRequest) membersLoading.value = false
   }
 }
-watch([selectedTeam, memberPage], loadMembers)
+watch([selectedTeam, memberPage], loadMembers, { immediate: !!props.initialTeam })
 
 const selectedUserId = ref<number | null>(null)
 const userCards = ref<MonthCard[]>([])

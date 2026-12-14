@@ -84,6 +84,7 @@ type CreateOrderRequest struct {
 	OrderType             string
 	PlanID                int64
 	ProductID             int64
+	ExpectedCardPrice     float64
 	Mode                  string
 	TeamCode              string
 	CouponCode            string

@@ -7,6 +7,7 @@ import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import ProductCatalog from '@/features/group-buy/ProductCatalog.vue'
 import CouponEntry from '@/features/group-buy/CouponEntry.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
+import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import { PAYMENT_RECOVERY_STORAGE_KEY } from '@/components/payment/paymentFlow'
 import type { CheckoutInfoResponse, MethodLimit, SubscriptionPlan } from '@/types/payment'
 import type { CouponQuote, GroupBuyProduct } from '@/types/groupBuy'
@@ -263,6 +264,36 @@ describe('PaymentView enterprise account', () => {
     wrapper.unmount()
   })
 
+  it('chooses an eligible CNY channel again when a coupon changes the payable amount', async () => {
+    isEnterprise.mockReturnValue(false)
+    const method = checkoutInfoFixture().data.methods.wxpay
+    getCheckoutInfo.mockResolvedValue(checkoutInfoFixture({ methods: {
+      alipay: { ...method, currency: 'CNY', single_min: 90 },
+      wxpay: { ...method, currency: 'CNY', single_max: 85 },
+      stripe: { ...method, currency: 'USD' }
+    } }))
+    routeState.query = { tab: 'group-buy' }
+    const view = await mountPaymentView()
+    const product = { id: 5, name: 'Monthly', price_cny: 100, base_quota_usd: 200, tiers: [] }
+    view.getComponent(ProductCatalog).vm.$emit('select', { product, mode: 'solo' })
+    await flushPromises()
+    const selected = () => view.getComponent(PaymentMethodSelector).props('selected')
+    expect(selected()).toBe('alipay')
+    const coupon = view.getComponent(CouponEntry)
+    coupon.vm.$emit('update:modelValue', { code: 'SAVE20', original_cny: 100, amount_cny: 80, discount_cny: 20 })
+    await flushPromises()
+    expect(selected()).toBe('wxpay')
+    expect(view.text()).not.toContain('groupBuy.cnyOnly')
+    coupon.vm.$emit('update:modelValue', { code: 'SAVE12', original_cny: 100, amount_cny: 88, discount_cny: 12 })
+    await flushPromises()
+    expect(selected()).toBe('')
+    expect(view.text()).toContain('payment.amountNoMethod')
+    coupon.vm.$emit('update:modelValue', null)
+    await flushPromises()
+    expect(selected()).toBe('alipay')
+    view.unmount()
+  })
+
   it('keeps the monthly-card selection and applied coupon on a same-identity profile replacement', async () => {
     isEnterprise.mockReturnValue(false)
     const product: GroupBuyProduct = {
@@ -283,7 +314,7 @@ describe('PaymentView enterprise account', () => {
     await flushPromises()
     expect(getCheckoutInfo).not.toHaveBeenCalled()
     expect(getMonthCardRules).not.toHaveBeenCalled()
-    expect(wrapper.get('h3').text()).toContain(product.name)
+    expect(wrapper.get('[data-testid="month-card-product"]').text()).toContain(product.name)
     expect(wrapper.findComponent(CouponEntry).props('modelValue')).toEqual(coupon)
     wrapper.unmount()
   })

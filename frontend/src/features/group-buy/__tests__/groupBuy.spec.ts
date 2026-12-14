@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import zh from '@/i18n/locales/zh'
 import { i18n } from '@/i18n'
+import ProductCatalog from '../ProductCatalog.vue'
 import TeamCard from '../TeamCard.vue'
 import MonthCardCard from '../MonthCardCard.vue'
 import ConsumptionOrder from '../ConsumptionOrder.vue'
@@ -13,7 +14,7 @@ import type { UserSubscription } from '@/types'
 import type { GroupBuyProduct, GroupBuyTeam, MonthCard, ChargeAllocation } from '@/types/groupBuy'
 
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
-vi.mock('@/api/groupBuy', () => ({ groupBuyAPI: { setOrder: vi.fn().mockResolvedValue(undefined), freezeCard: vi.fn(), thawCard: vi.fn() } }))
+vi.mock('@/api/groupBuy', () => ({ groupBuyAPI: { products: vi.fn(), setOrder: vi.fn().mockResolvedValue(undefined), freezeCard: vi.fn(), thawCard: vi.fn() } }))
 const product: GroupBuyProduct = { id: 1, group_id: 10, group_name: 'Actual group', platform: 'openai', name: 'Monthly', description: '', price_cny: 198, base_quota_usd: 940, tiers: [{ members: 3, quota_usd: 960 }, { members: 6, quota_usd: 1000 }, { members: 10, quota_usd: 1100 }], max_members: 10, recruitment_hours: 48, for_sale: true, sort_order: 0 }
 const team: GroupBuyTeam = { id: 1, code: 'TEAM', product_id: 1, product, member_count: 4, current_quota_usd: 960, next_quota_usd: 1000, next_members: 6, starts_at: '2099-01-01T15:00:00Z', closes_at: '2099-01-03T15:00:00Z', status: 'recruiting', joined: false }
 const card: MonthCard = { id: 1, user_id: 1, group_id: 10, order_id: 1, code: 'CARD', group_name: 'Actual group', platform: 'openai', product_name: 'Monthly', team_code: 'TEAM', team_id: 1, status: 'active', total_quota_usd: 1100, total_used_usd: 1000, weekly_quota_usd: 275, weekly_used_usd: 0, starts_at: '2099-01-01T15:00:00Z', expires_at: '2099-01-31T15:00:00Z', weekly_window_start: '2099-01-29T15:00:00Z', weekly_window_end: '2099-01-31T15:00:00Z', priority: 0 }
@@ -160,4 +161,25 @@ describe('month card freeze controls', () => {
     const view = mount(MonthCardCard, { props: { card: { ...card, freeze_allowed: false }, manageable: true }, global: global() })
     expect(view.find('button').exists()).toBe(false)
   })
+})
+
+
+it('keeps the catalog filter available with no matching products and caps the tier strip at four cells', async () => {
+  const detailed = { ...product, tiers: [{ members: 2, quota_usd: 950 }, ...product.tiers] }
+  vi.mocked(groupBuyAPI.products).mockResolvedValue([detailed, { ...product, id: 2, group_id: 11, group_name: 'Second' },
+    { ...product, id: 3, group_id: 12, group_name: 'Hidden', for_sale: false }])
+  const view = mount(ProductCatalog, { props: { groupId: 99 }, global: global() })
+  await flushPromises()
+  expect(view.findAll('article')).toHaveLength(0)
+  expect(view.text()).not.toContain('Hidden')
+  await view.get('[role="group"] button').trigger('click')
+  expect(view.emitted('filter')).toEqual([[0]])
+  await view.setProps({ groupId: 10 })
+  expect(view.findAll('article')).toHaveLength(1)
+  expect(view.findAll('.gbp-cell')).toHaveLength(4)
+  expect(view.get('.gbp-grid').text()).toContain('$1,100')
+  expect(view.get('.gbp-more').text()).toContain('共 5 档')
+  await view.get('.gbp-more').trigger('click')
+  expect(document.querySelectorAll('.pdd-stage')).toHaveLength(5)
+  view.unmount()
 })

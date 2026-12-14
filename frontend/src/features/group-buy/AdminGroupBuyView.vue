@@ -3,7 +3,15 @@
     <div class="space-y-5">
       <div class="flex flex-wrap justify-between gap-3">
         <h1 class="text-2xl font-bold text-gray-900 dark:text-white">{{ t('groupBuy.admin') }}</h1>
-        <div class="flex gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn btn-secondary gap-2" data-testid="freeze-policy-toggle"
+            :disabled="policyLoading || !policy" aria-haspopup="dialog" @click="openFreezePolicy">
+            {{ t('groupBuy.freezePolicy') }}
+            <span v-if="policy" class="gb-pill" :class="policyStatus === 'freezePolicyActive' ? 'gb-pill-teal' : 'gb-pill-gray'">
+              {{ t(`groupBuy.${policyStatus}`) }}
+            </span>
+            <Icon name="chevronRight" size="sm" />
+          </button>
           <RouterLink
             to="/admin/orders?order_type=month_card"
             class="btn btn-secondary"
@@ -31,25 +39,35 @@
       <p v-if="error" class="gb-notice gb-notice-error p-3" role="alert">
         {{ error }}
       </p>
-      <section v-if="tab !== 'ruleManagement' && tab !== 'announcement' && tab !== 'giftCards'" class="card space-y-3 p-4">
-        <h2 class="font-semibold">{{ t('groupBuy.freezePolicy') }}</h2>
-        <p class="text-sm text-gray-500">{{ t('groupBuy.freezePolicyHint') }}</p>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="freezePolicyEnabled" type="checkbox" />
-          {{ t('groupBuy.freezePolicyEnabled') }}
-        </label>
-        <div class="grid gap-3 md:grid-cols-2">
-          <label class="text-sm">{{ t('groupBuy.freezePolicyStarts') }}
-            <input v-model="freezePolicyStarts" type="datetime-local" step="1" class="input mt-1 w-full" />
+      <p v-if="policyLoadError" class="gb-notice gb-notice-error p-3" role="alert">
+        {{ t('groupBuy.freezePolicy') }} · {{ policyLoadError }}
+        <button type="button" class="underline" @click="loadPolicy">{{ t('groupBuy.retry') }}</button>
+      </p>
+      <BaseDialog :show="policyOpen" :title="t('groupBuy.freezePolicy')" :show-close-button="!freezePolicySaving"
+        @close="!freezePolicySaving && (policyOpen = false)">
+        <div class="space-y-4">
+          <label class="flex items-center gap-2 text-sm font-medium">
+            <input v-model="freezePolicyEnabled" type="checkbox" :disabled="freezePolicySaving" />
+            {{ t('groupBuy.freezePolicyEnabled') }}
           </label>
-          <label class="text-sm">{{ t('groupBuy.freezePolicyEnds') }}
-            <input v-model="freezePolicyEnds" type="datetime-local" step="1" class="input mt-1 w-full" />
-          </label>
+          <p class="gb-strip p-3 text-sm leading-6">{{ t('groupBuy.freezePolicyHint') }}</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="min-w-0 text-sm">{{ t('groupBuy.freezePolicyStarts') }}
+              <input v-model="freezePolicyStarts" type="datetime-local" step="1" class="input mt-1 w-full" :disabled="freezePolicySaving" />
+            </label>
+            <label class="min-w-0 text-sm">{{ t('groupBuy.freezePolicyEnds') }}
+              <input v-model="freezePolicyEnds" type="datetime-local" step="1" class="input mt-1 w-full" :disabled="freezePolicySaving" />
+            </label>
+          </div>
+          <p v-if="policyError" class="gb-notice gb-notice-error p-3" role="alert">{{ policyError }}</p>
         </div>
-        <button class="btn btn-primary" :disabled="freezePolicySaving" @click="saveFreezePolicy">
-          {{ freezePolicySaving ? t('common.loading') : t('groupBuy.saveFreezePolicy') }}
-        </button>
-      </section>
+        <template #footer>
+          <button type="button" class="btn btn-secondary" :disabled="freezePolicySaving" @click="policyOpen = false">{{ t('common.cancel') }}</button>
+          <button type="button" class="btn btn-primary" :disabled="freezePolicySaving" @click="saveFreezePolicy">
+            {{ freezePolicySaving ? t('common.processing') : t('groupBuy.saveFreezePolicy') }}
+          </button>
+        </template>
+      </BaseDialog>
       <AdminAnnouncementPanel v-if="tab === 'announcement'" ref="announcementPanel" />
       <div v-else-if="loading" class="py-10 text-center">
         {{ t('common.loading') }}
@@ -105,50 +123,7 @@
       <AdminCoupons v-else-if="tab === 'coupons'" :products="products" />
       <AdminGiftCards v-else-if="tab === 'giftCards'" ref="giftCardsPanel" :groups="groups" />
       <AdminRulesManager v-else-if="tab === 'ruleManagement'" />
-      <template v-else-if="tab === 'teams'">
-        <form class="flex gap-2" @submit.prevent="inspectTeam(teamCode)">
-          <input
-            v-model="teamCode"
-            class="input min-w-0 flex-1"
-            :placeholder="t('groupBuy.teamCode')"
-            :aria-label="t('groupBuy.teamCode')"
-          />
-          <button class="btn btn-primary shrink-0" :disabled="!teamCode.trim()">
-            {{ t('groupBuy.lookup') }}
-          </button>
-        </form>
-        <div class="grid gap-4 md:grid-cols-2">
-          <article v-for="team in teams" :key="team.id" class="gb-panel p-4 sm:p-5">
-            <div class="flex flex-col items-start justify-between gap-2 sm:flex-row">
-              <h2 class="min-w-0 font-semibold text-gray-900 dark:text-white">
-                {{ team.product.name }}
-              </h2>
-              <span class="gb-code">{{ team.code }}</span>
-            </div>
-            <p class="my-2 text-sm text-gray-700 dark:text-gray-300">
-              {{ t(`groupBuy.${team.status}`) }} · {{ team.member_count }} /
-              {{ team.product.max_members }} · {{ usd(team.current_quota_usd) }}
-            </p>
-            <p class="text-xs text-gray-500 dark:text-gray-400">
-              {{ t('groupBuy.closes') }} {{ exactDate(team.closes_at) }}
-            </p>
-            <button
-              class="btn btn-secondary btn-sm mt-3"
-              @click="inspectTeam(team.code)"
-            >
-              {{ t('groupBuy.inspect') }}
-            </button>
-            <button
-              v-if="team.status === 'recruiting'"
-              class="btn btn-secondary mt-3 ml-2"
-              :disabled="cancelling"
-              @click="openCancellation(team)"
-            >
-              {{ t('groupBuy.cancelRecruitment') }}
-            </button>
-          </article>
-        </div>
-      </template>
+      <AdminTeamRecords v-else-if="tab === 'teams'" ref="recordsPanel" />
       <AdminEntitlementsPanel v-else-if="tab === 'cards'" ref="entitlementsPanel" :groups="groups" />
       <BaseDialog
         :show="!!draft"
@@ -220,8 +195,8 @@
               <input
                 v-model.number="draft.base_quota_usd"
                 type="number"
-                min="0.00000001"
-                step="0.00000001"
+                min="0"
+                :step="Number.isInteger(draft.base_quota_usd) ? 1 : 'any'"
                 class="input mt-1 w-full"
                 required
               />
@@ -252,8 +227,8 @@
                 <input
                   v-model.number="tier.quota_usd"
                   type="number"
-                  min="0.00000001"
-                  step="0.00000001"
+                  min="0"
+                  :step="Number.isInteger(tier.quota_usd) ? 1 : 'any'"
                   required
                   class="input mt-1 w-full"
                 />
@@ -311,73 +286,17 @@
           </button>
         </template>
       </BaseDialog>
-      <BaseDialog
-        :show="!!teamDetail"
-        :title="`${t('groupBuy.teamCode')} ${teamDetail?.code || ''}`"
-        @close="teamDetail = null"
-      >
-        <div v-if="teamDetail" class="space-y-4 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
-          <h3 class="font-semibold text-gray-900 dark:text-white">
-            {{ t('groupBuy.frozenRules') }} · {{ teamDetail.product.name }}
-          </h3>
-          <p>
-            {{ teamDetail.product.group_name }} ·
-            {{ cny(teamDetail.product.price_cny) }} ·
-            {{ t('groupBuy.baseQuota') }}
-            {{ usd(teamDetail.product.base_quota_usd) }}
-          </p>
-          <QuotaLadder :product="teamDetail.product" />
-          <p>
-            {{ t('groupBuy.members') }} {{ teamDetail.member_count }} /
-            {{ teamDetail.product.max_members }}
-          </p>
-          <p>
-            {{ t('groupBuy.closes') }} {{ exactDate(teamDetail.closes_at) }}
-          </p>
-          <p>
-            {{ t('groupBuy.endedReason') }}:
-            {{ t(`groupBuy.${teamDetail.status}`) }}
-          </p>
-          <button v-if="teamDetail.status === 'recruiting'" class="btn btn-secondary" :disabled="cancelling" @click="openCancellation(teamDetail)">
-            {{ t('groupBuy.cancelRecruitment') }}
-          </button>
-          <div
-            v-for="card in teamDetail.cards || []"
-            :key="card.id"
-            class="gb-strip p-3"
-          >
-            <p>
-              {{ t('groupBuy.userId') }} {{ card.user_id }} · {{ card.code }} ·
-              {{ t(`groupBuy.${card.status}`) }}
-            </p>
-            <RouterLink
-              :to="{
-                path: '/admin/orders',
-                query: { order_id: card.order_id, order_type: 'month_card' }
-              }"
-              class="gb-accent font-medium hover:underline"
-            >
-              {{ t('groupBuy.order') }} #{{ card.order_id }}
-            </RouterLink>
-          </div>
-        </div>
-      </BaseDialog>
-      <BaseDialog :show="!!cancelTarget" :title="t('groupBuy.cancelRecruitment')" @close="!cancelling && (cancelTarget = null)">
-        <p class="text-sm leading-6">{{ t('groupBuy.cancelRecruitmentHint', { code: cancelTarget?.code || '' }) }}</p>
-        <p v-if="cancelError" role="alert" class="mt-3 text-sm text-red-600">{{ cancelError }}</p>
-        <template #footer>
-          <button class="btn btn-secondary" :disabled="cancelling" @click="cancelTarget = null">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" :disabled="cancelling" @click="cancelTeam">{{ t('groupBuy.cancelRecruitment') }}</button>
-        </template>
-      </BaseDialog>
     </div>
   </AppLayout>
 </template>
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useTimestamp } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Icon from '@/components/icons/Icon.vue'
+import AdminTeamRecords from './AdminTeamRecords.vue'
 import AdminEntitlementsPanel from './AdminEntitlementsPanel.vue'
 import AdminCoupons from './AdminCoupons.vue'
 import AdminRulesManager from './AdminRulesManager.vue'
@@ -387,12 +306,9 @@ import QuotaLadder from './QuotaLadder.vue'
 import { adminGroupBuyAPI } from '@/api/groupBuy'
 import adminAPI from '@/api/admin'
 import { useAppStore } from '@/stores/app'
-import type {
-  GroupBuyProduct,
-  GroupBuyTeam
-} from '@/types/groupBuy'
+import type { GroupBuyProduct } from '@/types/groupBuy'
 import type { AdminGroup } from '@/types'
-import { exactDate, cny, usd } from './model'
+import { cny, usd } from './model'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { beijingDateTimeLocalToRfc3339, toBeijingDateTimeLocal } from '@/utils/beijingDateTime'
 import './glass.css'
@@ -406,14 +322,22 @@ const error = ref('')
 const formError = ref('')
 const saving = ref(false)
 const products = ref<GroupBuyProduct[]>([])
-const teams = ref<GroupBuyTeam[]>([])
+const recordsPanel = ref<InstanceType<typeof AdminTeamRecords> | null>(null)
 const groups = ref<AdminGroup[]>([])
 const entitlementsPanel = ref<InstanceType<typeof AdminEntitlementsPanel> | null>(null)
-const teamCode = ref('')
-const teamDetail = ref<GroupBuyTeam | null>(null)
-const cancelTarget = ref<GroupBuyTeam | null>(null)
-const cancelling = ref(false)
-const cancelError = ref('')
+const policy = ref<Awaited<ReturnType<typeof adminGroupBuyAPI.freezePolicy>> | null>(null)
+const policyLoading = ref(false)
+const policyLoadError = ref('')
+const now = useTimestamp({ interval: 1000 })
+const policyStatus = computed(() => {
+  const window = policy.value
+  if (!window?.enabled) return 'freezePolicyInactive'
+  if (window.starts_at && now.value < Date.parse(window.starts_at)) return 'freezePolicyScheduled'
+  if (window.ends_at && now.value >= Date.parse(window.ends_at)) return 'freezePolicyEnded'
+  return 'freezePolicyActive'
+})
+const policyOpen = ref(false)
+const policyError = ref('')
 const freezePolicyEnabled = ref(false)
 const freezePolicyStarts = ref('')
 const freezePolicyEnds = ref('')
@@ -432,8 +356,10 @@ const productFields = [
   { key: 'sort_order', label: 'sortOrder', min: 0, step: 1 }
 ] as const
 function refresh() {
+  void loadPolicy()
   if (tab.value === 'announcement' && announcementPanel.value) void announcementPanel.value.refresh()
   else if (tab.value === 'giftCards' && giftCardsPanel.value) void giftCardsPanel.value.refresh()
+  else if (tab.value === 'teams' && recordsPanel.value) void recordsPanel.value.refresh()
   else if (tab.value === 'cards' && entitlementsPanel.value) void entitlementsPanel.value.refresh()
   else void load()
 }
@@ -441,41 +367,56 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    [products.value, teams.value, groups.value] = await Promise.all([
-      adminGroupBuyAPI.products(),
-      adminGroupBuyAPI.teams(),
-      adminAPI.groups.getAll()
-    ])
-    if (adminGroupBuyAPI.freezePolicy) {
-      const policy = await adminGroupBuyAPI.freezePolicy()
-      freezePolicyEnabled.value = policy.enabled
-      freezePolicyStarts.value = toBeijingDateTimeLocal(policy.starts_at)
-      freezePolicyEnds.value = toBeijingDateTimeLocal(policy.ends_at)
-    }
+    [products.value, groups.value] = await Promise.all([adminGroupBuyAPI.products(), adminAPI.groups.getAll()])
   } catch (err) {
     error.value = extractApiErrorMessage(err, t('groupBuy.loadFailed'))
   } finally {
     loading.value = false
   }
 }
+async function loadPolicy() {
+  if (policyLoading.value || policyOpen.value) return
+  policyLoading.value = true
+  policyLoadError.value = ''
+  try {
+    policy.value = await adminGroupBuyAPI.freezePolicy()
+  } catch (err) {
+    policy.value = null
+    policyLoadError.value = extractApiErrorMessage(err, t('groupBuy.loadFailed'))
+  } finally {
+    policyLoading.value = false
+  }
+}
+function openFreezePolicy() {
+  if (!policy.value) return
+  freezePolicyEnabled.value = policy.value.enabled
+  freezePolicyStarts.value = toBeijingDateTimeLocal(policy.value.starts_at)
+  freezePolicyEnds.value = toBeijingDateTimeLocal(policy.value.ends_at)
+  policyError.value = ''
+  policyOpen.value = true
+}
 async function saveFreezePolicy() {
-  error.value = ''
+  if (freezePolicySaving.value) return
+  policyError.value = ''
   const startsAt = beijingDateTimeLocalToRfc3339(freezePolicyStarts.value)
   const endsAt = beijingDateTimeLocalToRfc3339(freezePolicyEnds.value)
   if ((freezePolicyStarts.value && !startsAt) || (freezePolicyEnds.value && !endsAt)) {
-    error.value = t('groupBuy.freezePolicyFailed')
+    policyError.value = t('groupBuy.freezePolicyFailed')
+    return
+  }
+  if (startsAt && endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) {
+    policyError.value = t('groupBuy.freezeInvalidRange')
     return
   }
   freezePolicySaving.value = true
   try {
-    await adminGroupBuyAPI.setFreezePolicy({
-      enabled: freezePolicyEnabled.value,
-      starts_at: startsAt,
-      ends_at: endsAt
-    })
+    const update = { enabled: freezePolicyEnabled.value, starts_at: startsAt, ends_at: endsAt }
+    await adminGroupBuyAPI.setFreezePolicy(update)
+    policy.value = update
+    policyOpen.value = false
     app.showSuccess(t('groupBuy.freezePolicySaved'))
   } catch (err) {
-    error.value = extractApiErrorMessage(err, t('groupBuy.freezePolicyFailed'))
+    policyError.value = extractApiErrorMessage(err, t('groupBuy.freezePolicyFailed'))
   } finally { freezePolicySaving.value = false }
 }
 function editProduct(product?: GroupBuyProduct) {
@@ -543,38 +484,10 @@ async function saveProduct() {
     saving.value = false
   }
 }
-async function inspectTeam(code: string) {
-  error.value = ''
-  try {
-    teamDetail.value = await adminGroupBuyAPI.team(code.trim())
-  } catch (err) {
-    error.value = extractApiErrorMessage(err, t('groupBuy.loadFailed'))
-  }
-}
-function openCancellation(team: GroupBuyTeam) {
-  cancelError.value = ''
-  cancelTarget.value = team
-}
-async function cancelTeam() {
-  if (!cancelTarget.value || cancelling.value) return
-  const code = cancelTarget.value.code
-  cancelling.value = true
-  cancelError.value = ''
-  try {
-    const team = await adminGroupBuyAPI.cancelTeam(code)
-    teams.value = teams.value.map(item => item.code === code ? team : item)
-    if (teamDetail.value?.code === code) teamDetail.value = { ...teamDetail.value, ...team }
-    cancelTarget.value = null
-    app.showSuccess(t('groupBuy.cancelled'))
-  } catch (err) {
-    cancelError.value = extractApiErrorMessage(err, t('groupBuy.cancelRecruitmentFailed'))
-  } finally { cancelling.value = false }
-}
-onMounted(load)
+onMounted(refresh)
 </script>
 
 <style scoped>
-/* 五个页签在窄屏内容宽度内换行，避免横向溢出 */
 .gb-tabs {
   max-width: 100%;
 }

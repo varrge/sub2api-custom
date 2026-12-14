@@ -22,7 +22,7 @@ describe('wallet drag order', () => {
   afterEach(() => wrapper?.unmount())
 
   it('saves the current draft when the drag library retains an earlier end callback', async () => {
-    wrapper = mount(MonthCardWalletOrder, { props: { groups: groups(), selectedId: null, saving: false } })
+    wrapper = mount(MonthCardWalletOrder, { props: { groups: groups(), now: Date.now(), selectedId: null, saving: false } })
     const draggable = wrapper.getComponent(VueDraggable)
     const finish = draggable.props('onEnd') as () => void
 

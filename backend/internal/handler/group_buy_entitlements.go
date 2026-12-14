@@ -13,6 +13,7 @@ import (
 
 func adminEntitlementFilters(c *gin.Context, defaultValidity string) (monthcard.AdminEntitlementFilter, bool) {
 	f := monthcard.AdminEntitlementFilter{Page: 1, PageSize: 20, Validity: c.DefaultQuery("validity", defaultValidity), Search: strings.TrimSpace(c.Query("search"))}
+	f.TeamStatus = c.Query("team_status")
 	for key, target := range map[string]*int{"page": &f.Page, "page_size": &f.PageSize} {
 		if raw, exists := c.GetQuery(key); exists {
 			value, err := strconv.Atoi(raw)

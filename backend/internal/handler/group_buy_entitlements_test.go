@@ -12,7 +12,7 @@ import (
 
 func TestAdminEntitlementFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	for _, query := range []string{"", "?page=2&page_size=100&validity=all&group_id=3&search=customer"} {
+	for _, query := range []string{"", "?page=2&page_size=100&validity=all&group_id=3&search=customer&team_status=full"} {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest("GET", "/"+query, nil)
 		f, ok := adminEntitlementFilters(c, "active")
@@ -27,9 +27,10 @@ func TestAdminEntitlementFilters(t *testing.T) {
 			require.Equal(t, 100, f.PageSize)
 			require.EqualValues(t, 3, f.GroupID)
 			require.Equal(t, "customer", f.Search)
+			require.Equal(t, "full", f.TeamStatus)
 		}
 	}
-	for _, query := range []string{"page=0", "page=-1", "page=1000001", "page=999999999999999999999", "page_size=101", "page_size=0", "validity=bad", "group_id=-1", "page=abc"} {
+	for _, query := range []string{"page=0", "page=-1", "page=1000001", "page=999999999999999999999", "page_size=101", "page_size=0", "validity=bad", "group_id=-1", "page=abc", "team_status=unknown"} {
 		t.Run(query, func(t *testing.T) {
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)

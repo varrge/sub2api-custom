@@ -114,7 +114,7 @@ onMounted(() => {
 </script>
 <template>
 <div class="space-y-8 bg-transparent">
-  <section aria-labelledby="gift-form-heading" class="space-y-4">
+  <section aria-labelledby="gift-form-heading" class="gb-panel space-y-4 p-4 sm:p-5">
     <div class="flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
       <div>
         <h2 id="gift-form-heading" class="text-base font-semibold text-gray-900 dark:text-white">
@@ -294,7 +294,7 @@ onMounted(() => {
     </div>
   </section>
 
-  <section aria-labelledby="gift-history-heading" class="space-y-4 pt-4">
+  <section aria-labelledby="gift-history-heading" class="gb-panel space-y-4 p-4 sm:p-5">
     <div class="flex items-center justify-between border-b border-gray-200 pb-3 dark:border-gray-700">
       <div>
         <h2 id="gift-history-heading" class="text-base font-semibold text-gray-900 dark:text-white">

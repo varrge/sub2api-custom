@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <div class="mx-auto max-w-4xl space-y-6">
+    <div class="mx-auto space-y-6" :class="activeTab === 'group-buy' && paymentPhase === 'select' ? 'max-w-6xl' : 'max-w-4xl'">
       <div v-if="loading && paymentPhase !== 'paying'" class="flex items-center justify-center py-20">
         <div class="h-8 w-8 animate-spin rounded-full border-4 border-primary-500 border-t-transparent"></div>
       </div>
@@ -132,58 +132,91 @@
           <!-- Group-buy Tab -->
           <template v-else-if="activeTab === 'group-buy' && !isEnterprise">
             <template v-if="selectedMonthCard">
-              <div class="gb-panel space-y-4 p-5 sm:p-6">
-                <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ t('groupBuy.confirm') }}</h2>
-                <h3 class="font-semibold text-gray-900 dark:text-white">{{ selectedMonthCard.product.name }} · {{ selectedMonthCard.product.group_name }}</h3>
-                <dl class="space-y-2 text-sm">
-                  <div class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.mode') }}</dt>
-                    <dd>{{ t(`groupBuy.${selectedMonthCard.mode}`) }}</dd>
-                  </div>
-                  <div v-if="selectedMonthCard.team" class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.teamCode') }}</dt>
-                    <dd><span class="gb-code">{{ selectedMonthCard.team.code }}</span></dd>
-                  </div>
-                  <div class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.paymentAmount') }}</dt>
-                    <dd class="gb-accent text-xl font-bold">
-                      <span v-if="appliedCoupon" class="mr-2 text-sm font-normal text-gray-400 line-through">{{ cny(appliedCoupon.original_cny) }}</span>{{ cny(monthCardAmount) }}
-                      <p v-if="appliedCoupon" data-test="coupon-savings" class="mt-0.5 text-right text-xs font-medium text-green-600 dark:text-green-400">{{ t('groupBuy.couponSavings', { amount: cny(appliedCoupon.discount_cny) }) }}</p>
-                    </dd>
-                  </div>
-                  <div class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.baseQuota') }}</dt>
-                    <dd>{{ usd(selectedMonthCard.product.base_quota_usd) }}</dd>
-                  </div>
-                  <div v-if="selectedMonthCard.mode === 'join'" class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.purchaseQuota') }}</dt>
-                    <dd>{{ usd(purchaseQuota(selectedMonthCard)) }}</dd>
-                  </div>
-                  <div class="flex justify-between">
-                    <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.weeklyQuota') }}</dt>
-                    <dd>{{ usd(purchaseQuota(selectedMonthCard) / 4) }}</dd>
-                  </div>
-                </dl>
-                <template v-if="selectedMonthCard.mode !== 'solo'">
-                  <QuotaLadder :product="selectedMonthCard.product" :amount-cny="monthCardAmount" :original-amount-cny="appliedCoupon?.original_cny" />
-                  <div class="gb-strip space-y-1 p-3 text-sm text-gray-700 dark:text-gray-300">
-                    <p>{{ t('groupBuy.maxMembers') }}: {{ selectedMonthCard.product.max_members }} · {{ t('groupBuy.recruitmentHours') }}: {{ selectedMonthCard.product.recruitment_hours }}</p>
-                    <p v-if="selectedMonthCard.team">{{ t('groupBuy.closes') }}: {{ exactDate(selectedMonthCard.team.closes_at) }}</p>
-                  </div>
-                </template>
-                <div class="gb-notice gb-notice-info space-y-1 p-3"><p>{{ t('groupBuy.rules') }}</p><p>{{ t('groupBuy.billingRules') }}</p>
-                <p>{{ t(selectedMonthCard.mode === 'solo' ? 'groupBuy.soloHint' : selectedMonthCard.mode === 'join' ? 'groupBuy.joinHint' : 'groupBuy.createHint') }}</p></div>
-                <p class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('groupBuy.independent') }}</p>
+              <div ref="monthCardHeader" class="flex scroll-mt-20 flex-wrap items-center justify-between gap-3">
+                <button type="button" class="gb-accent inline-flex items-center gap-2 text-sm font-medium hover:underline"
+                  data-testid="back-to-catalog" :disabled="submitting" @click="showCatalog(purchaseQuery(route.query).groupId)">
+                  <Icon name="arrowLeft" size="sm" /> {{ t('groupBuy.backToCatalog') }}
+                </button>
+                <div v-if="selectedMonthCard.mode !== 'join'" class="gb-tabs" role="group" :aria-label="t('groupBuy.mode')">
+                  <button v-for="mode in ['solo', 'create'] as const" :key="mode" type="button" class="gb-tab"
+                    :class="{ 'gb-tab-active': selectedMonthCard.mode === mode }" :aria-pressed="selectedMonthCard.mode === mode"
+                    :disabled="submitting" :data-testid="`month-mode-${mode}`" @click="switchMonthCardMode(mode)">
+                    {{ t(`groupBuy.${mode}`) }}
+                  </button>
+                </div>
               </div>
-              <div class="gb-panel p-5 sm:p-6"><CouponEntry v-model="appliedCoupon" class="mb-4" :selection="selectedMonthCard" :disabled="submitting" @busy="couponBusy = $event" /><PaymentMethodSelector :methods="monthCardMethods" :selected="selectedMethod" @select="selectedMethod = $event" /><p class="mt-3 text-sm text-amber-700 dark:text-amber-300">{{ t('groupBuy.cnyOnly') }}</p>
-                <PurchaseRulesConsent :documents="ruleDocuments" :loading="rulesLoading" :error="rulesError" :model-value="rulesAccepted" :reading-id="ruleReadingId" :disabled="submitting" @update:model-value="monthCardRules.setAccepted" @read="monthCardRules.read" @reload="monthCardRules.load" />
+              <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,7fr)_minmax(20rem,5fr)]">
+                <section class="gb-panel space-y-5 p-4 sm:p-6">
+                  <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="gb-label">{{ selectedMonthCard.product.group_name }} · {{ selectedMonthCard.product.platform }}</p>
+                      <h2 data-testid="month-card-product" class="mt-1 text-xl font-bold text-gray-900 dark:text-white">{{ selectedMonthCard.product.name }}</h2>
+                    </div>
+                    <span class="gb-pill gb-pill-teal">{{ t(`groupBuy.${selectedMonthCard.mode}`) }}</span>
+                  </div>
+                  <p v-if="selectedMonthCard.team" class="text-sm">{{ t('groupBuy.teamCode') }} <span class="gb-code">{{ selectedMonthCard.team.code }}</span></p>
+                  <dl class="gb-strip grid grid-cols-2 gap-3 p-4 text-sm tabular-nums sm:grid-cols-[1fr_1fr_auto]">
+                    <div>
+                      <dt class="gb-label">{{ t(selectedMonthCard.team ? 'groupBuy.purchaseQuota' : 'groupBuy.baseQuota') }}</dt>
+                      <dd class="gb-accent mt-1 text-lg font-bold">{{ usd(purchaseQuota(selectedMonthCard)) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="gb-label">{{ t('groupBuy.weeklyQuota') }}</dt>
+                      <dd class="mt-1 text-lg font-semibold">{{ usd(purchaseQuota(selectedMonthCard) / 4) }}</dd>
+                    </div>
+                    <div class="col-span-2 flex items-baseline gap-2 sm:col-auto sm:block">
+                      <dt class="gb-label">{{ t('groupBuy.validityLabel') }}</dt>
+                      <dd class="font-semibold sm:mt-1 sm:text-lg">{{ t('groupBuy.cardValidity') }}</dd>
+                    </div>
+                  </dl>
+                  <div v-if="selectedMonthCard.mode !== 'solo'" class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1">
+                      <h3 class="text-sm font-semibold">{{ t('groupBuy.tierLadderTitle') }}</h3>
+                      <p class="gb-label">{{ t('groupBuy.maxMembers') }} · {{ selectedMonthCard.product.max_members }} / {{ t('groupBuy.recruitmentHoursFormatted', { hours: selectedMonthCard.product.recruitment_hours }) }}</p>
+                    </div>
+                    <QuotaLadder :product="selectedMonthCard.product" :amount-cny="monthCardAmount" :original-amount-cny="monthCardListPrice" />
+                    <p v-if="selectedMonthCard.team" class="gb-label">{{ t('groupBuy.closes') }} · {{ exactDate(selectedMonthCard.team.closes_at) }}</p>
+                  </div>
+                  <ul class="list-disc space-y-1.5 border-t border-gray-200/70 pl-4 pt-4 text-xs leading-5 text-gray-600 marker:text-amber-700 dark:border-dark-600 dark:text-gray-300">
+                    <li>{{ t(selectedMonthCard.mode === 'solo' ? 'groupBuy.soloHint' : selectedMonthCard.mode === 'join' ? 'groupBuy.joinHint' : 'groupBuy.createHint') }} {{ t('groupBuy.independent') }}</li>
+                    <li>{{ t('groupBuy.rules') }}</li>
+                    <li>{{ t('groupBuy.billingRules') }}</li>
+                  </ul>
+                </section>
+                <section class="gb-panel space-y-4 p-4 sm:p-5">
+                  <h2 class="text-lg font-semibold">{{ t('groupBuy.confirm') }}</h2>
+                  <CouponEntry v-model="appliedCoupon" :selection="selectedMonthCard" :disabled="submitting" @busy="couponBusy = $event" />
+                  <PaymentMethodSelector class="month-card-methods" :methods="monthCardMethods" :selected="selectedMethod" :disabled="submitting" @select="selectedMethod = $event" />
+                  <p v-if="!hasMonthCardMethod" class="gb-notice gb-notice-warn p-3" role="status">
+                    {{ t(hasCnyMethod ? 'payment.amountNoMethod' : 'groupBuy.cnyOnly') }}
+                  </p>
+                  <dl class="space-y-2 text-sm tabular-nums" aria-live="polite">
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-gray-500 dark:text-gray-400">{{ t('groupBuy.listPrice') }}</dt>
+                      <dd><span data-testid="month-card-list-price" :class="{ 'line-through text-gray-400': appliedCoupon }">{{ cny(monthCardListPrice) }}</span></dd>
+                    </div>
+                    <div v-if="appliedCoupon" data-test="coupon-savings" class="gb-accent flex justify-between gap-3">
+                      <dt>{{ t('groupBuy.couponDiscount') }}</dt><dd>−{{ cny(appliedCoupon.discount_cny) }}</dd>
+                    </div>
+                    <div v-if="feeRate > 0" class="flex justify-between gap-3">
+                      <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.fee') }} ({{ feeRate }}%)</dt><dd>{{ cny(monthCardFee) }}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 border-t border-gray-200/70 pt-3 dark:border-dark-600">
+                      <dt class="font-medium">{{ t('payment.paymentAmount') }}</dt><dd class="gb-accent text-2xl font-bold">{{ cny(monthCardTotal) }}</dd>
+                    </div>
+                  </dl>
+                  <PurchaseRulesConsent :documents="ruleDocuments" :publication="monthCardRules.state.value?.publication" :loading="rulesLoading"
+                    :error="rulesError" :model-value="rulesAccepted" :reading-id="ruleReadingId" :disabled="submitting"
+                    @update:model-value="monthCardRules.setAccepted" @read="monthCardRules.read" @reload="monthCardRules.load" />
+                  <p v-if="selectedMonthCard.team && !canJoin(selectedMonthCard.team, monthCardNow)" class="gb-notice gb-notice-error p-3" role="alert">{{ t('groupBuy.joinUnavailable') }}</p>
+                  <div class="space-y-2">
+                    <button class="btn btn-primary w-full" :disabled="!canSubmitMonthCard || submitting" @click="confirmMonthCard">{{ submitting ? t('common.processing') : t('groupBuy.pay', { amount: cny(monthCardTotal) }) }}</button>
+                    <button class="btn btn-secondary w-full" :disabled="submitting" @click="showCatalog(purchaseQuery(route.query).groupId)">{{ t('common.cancel') }}</button>
+                  </div>
+                </section>
               </div>
-              <p v-if="feeRate > 0" class="text-sm text-gray-600 dark:text-gray-400">{{ t('payment.fee') }} ({{ feeRate }}%): {{ cny(monthCardFee) }}</p>
-              <p v-if="selectedMonthCard.team && !canJoin(selectedMonthCard.team, monthCardNow)" class="gb-notice gb-notice-error p-3" role="alert">{{ t('groupBuy.joinUnavailable') }}</p>
-              <button class="btn btn-primary w-full" :disabled="!canSubmitMonthCard || submitting" @click="confirmMonthCard">{{ submitting ? t('common.processing') : t('groupBuy.pay', { amount: cny(monthCardTotal) }) }}</button>
-              <button class="btn btn-secondary w-full" :disabled="submitting" @click="selectedMonthCard = null">{{ t('common.cancel') }}</button>
             </template>
-            <ProductCatalog v-else :group-id="purchaseQuery(route.query).groupId" @select="selectMonthCard" />
+            <ProductCatalog v-else :group-id="purchaseQuery(route.query).groupId" @select="selectMonthCard" @filter="showCatalog" />
           </template>
           <!-- Official subscription Tab -->
           <template v-else-if="activeTab === 'subscription' && !isEnterprise">
@@ -366,7 +399,7 @@ import PurchaseRulesConsent from '@/features/group-buy/PurchaseRulesConsent.vue'
 import { useMonthCardRules } from '@/features/group-buy/useMonthCardRules'
 import type { MonthCardSelection } from '@/types/groupBuy'
 
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
@@ -493,6 +526,7 @@ const amount = ref<number | null>(null)
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
 const selectedMonthCard = ref<MonthCardSelection | null>(null)
+const monthCardHeader = ref<HTMLElement | null>(null)
 const monthCardRules = useMonthCardRules()
 watch(() => authStore.user?.id, () => {
   if (selectedMonthCard.value) void monthCardRules.load()
@@ -505,22 +539,55 @@ watch(selectedMonthCard, selection => {
 }, { flush: 'sync' })
 const appliedCoupon = ref<CouponQuote | null>(null)
 const couponBusy = ref(false)
-const monthCardAmount = computed(() => appliedCoupon.value?.amount_cny ?? selectedMonthCard.value?.product.price_cny ?? 0)
-watch(selectedMonthCard, () => { appliedCoupon.value = null }, { flush: 'sync' })
+// A coupon preview can carry a newer price than the catalog. Keep it for this product only.
+const monthCardListPrice = ref(0)
+const monthCardAmount = computed(() => appliedCoupon.value?.amount_cny ?? monthCardListPrice.value)
+watch(selectedMonthCard, (selection, previous) => {
+  appliedCoupon.value = null
+  if (selection?.product !== previous?.product) monthCardListPrice.value = selection?.product.price_cny ?? 0
+}, { flush: 'sync' })
+watch(appliedCoupon, quote => {
+  if (quote) monthCardListPrice.value = quote.original_cny
+}, { flush: 'sync' })
 const monthCardNow = ref(Date.now())
 const monthCardTimer = setInterval(() => { monthCardNow.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(monthCardTimer))
-const monthCardMethods = computed<PaymentMethodOption[]>(() => enabledMethods.value.map(type => ({ type, display_name: visibleMethods.value[type]?.display_name, fee_rate: visibleMethods.value[type]?.fee_rate ?? 0, available: normalizePaymentCurrency(visibleMethods.value[type]?.currency) === 'CNY' && visibleMethods.value[type]?.available !== false && amountFitsMethod(monthCardTotal.value, type) })))
+function supportsMonthCard(type: string) {
+  const method = visibleMethods.value[type]
+  return method.available !== false && normalizePaymentCurrency(method.currency) === 'CNY'
+}
+const hasCnyMethod = computed(() => enabledMethods.value.some(supportsMonthCard))
+const monthCardMethods = computed<PaymentMethodOption[]>(() => enabledMethods.value.map(type => ({
+  type,
+  display_name: visibleMethods.value[type].display_name,
+  fee_rate: visibleMethods.value[type].fee_rate ?? 0,
+  available: supportsMonthCard(type) && amountFitsMethod(monthCardTotal.value, type)
+})))
 const monthCardFee = computed(() => monthCardFeeCNY(monthCardAmount.value, feeRate.value))
 const monthCardTotal = computed(() => Math.round((monthCardAmount.value + monthCardFee.value) * 100) / 100)
-const canSubmitMonthCard = computed(() => checkoutReady.value && !isEnterprise.value && monthCardRules.canPay.value && !couponBusy.value && !!selectedMonthCard.value && monthCardMethods.value.some(method => method.type === selectedMethod.value && method.available) && (!selectedMonthCard.value.team || canJoin(selectedMonthCard.value.team, monthCardNow.value)))
+const hasMonthCardMethod = computed(() => monthCardMethods.value.some(method => method.type === selectedMethod.value && method.available))
+const canSubmitMonthCard = computed(() => checkoutReady.value && !isEnterprise.value && monthCardRules.canPay.value && !couponBusy.value && !!selectedMonthCard.value && hasMonthCardMethod.value && (!selectedMonthCard.value.team || canJoin(selectedMonthCard.value.team, monthCardNow.value)))
 function selectMonthCard(selection: MonthCardSelection) {
   if (isEnterprise.value) return
+  const fromCatalog = !selectedMonthCard.value
   selectedPlan.value = null
   selectedMonthCard.value = selection
   activeTab.value = 'group-buy'
   errorMessage.value = ''
-  if (!monthCardMethods.value.some(method => method.type === selectedMethod.value && method.available)) selectedMethod.value = monthCardMethods.value.find(method => method.available)?.type ?? ''
+  if (fromCatalog && window.scrollY > 0) {
+    void nextTick(() => monthCardHeader.value?.scrollIntoView({ block: 'start' }))
+  }
+}
+function showCatalog(groupId?: number) {
+  selectedMonthCard.value = null
+  errorMessage.value = ''
+  void router.replace({ path: route.path, query: { tab: 'group-buy', ...(groupId ? { group: String(groupId) } : {}) } })
+}
+function switchMonthCardMode(mode: 'solo' | 'create') {
+  const selected = selectedMonthCard.value
+  if (!selected || selected.mode === 'join' || selected.mode === mode || submitting.value) return
+  selectMonthCard({ product: selected.product, mode })
+  if (route.query.mode) void router.replace({ path: route.path, query: { ...route.query, mode } })
 }
 async function confirmMonthCard() {
   if (!canSubmitMonthCard.value || !selectedMonthCard.value || submitting.value) return
@@ -968,8 +1035,16 @@ const canSubmitSubscription = computed(() =>
     && selectedLimit.value?.available !== false
 )
 
+// Applying or removing a coupon can move the order across a channel's limits.
+watch([selectedMonthCard, monthCardMethods], ([selection, methods]) => {
+  if (selection && !submitting.value && paymentPhase.value === 'select' && !hasMonthCardMethod.value) {
+    selectedMethod.value = methods.find(method => method.available)?.type ?? ''
+  }
+})
+
 // Auto-switch to first available method when current selection can't handle the amount
 watch(() => [payBaseAmount.value, selectedMethod.value] as const, ([amt, method]) => {
+  if (selectedMonthCard.value) return
   if (amt <= 0 || amountFitsMethod(amt, method)) return
   const available = enabledMethods.value.find((m) => amountFitsMethod(amt, m))
   if (available) selectedMethod.value = available
@@ -1065,6 +1140,7 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       payload.mode = selectedMonthCard.value.mode
       payload.team_code = selectedMonthCard.value.team?.code
       payload.coupon_code = appliedCoupon.value?.code
+      if (!appliedCoupon.value && !options.wechatResumeToken) payload.expected_card_price = orderAmount
       payload.rules_accepted = monthCardRules.canPay.value
       payload.rules_publication = monthCardRules.state.value?.publication
     }
@@ -1207,7 +1283,10 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
   } catch (err: unknown) {
     if (orderUserId !== authStore.user?.id) return
     const apiErr = err as Record<string, unknown>
-    if (orderType === 'month_card' && (apiErr.reason === 'MONTH_CARD_RULES_CHANGED' || apiErr.reason === 'MONTH_CARD_RULES_REQUIRED')) {
+    if (orderType === 'month_card' && apiErr.reason === 'MONTH_CARD_PRICE_CHANGED') {
+      showCatalog(purchaseQuery(route.query).groupId)
+      errorMessage.value = t('groupBuy.priceChanged')
+    } else if (orderType === 'month_card' && (apiErr.reason === 'MONTH_CARD_RULES_CHANGED' || apiErr.reason === 'MONTH_CARD_RULES_REQUIRED')) {
       await monthCardRules.load()
       errorMessage.value = extractApiErrorMessage(err, t('groupBuy.loadFailed'))
       errorHintMessage.value = ''
@@ -1311,6 +1390,7 @@ async function attemptMobileQrFallback(err: unknown, context: MobileQrFallbackCo
       payload.mode = original.mode
       payload.team_code = original.team_code
       payload.coupon_code = original.coupon_code
+      payload.expected_card_price = original.expected_card_price
       payload.rules_accepted = original.rules_accepted
       payload.rules_publication = original.rules_publication
       payload.wechat_resume_token = original.wechat_resume_token
@@ -1515,3 +1595,9 @@ onUnmounted(() => {
   checkoutGeneration++
 })
 </script>
+
+<style scoped>
+.month-card-methods :deep(.payment-method-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+}
+</style>

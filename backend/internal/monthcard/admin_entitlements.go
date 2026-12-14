@@ -30,6 +30,7 @@ type AdminEntitlementFilter struct {
 	GroupID        int64
 	Validity       string
 	Search         string
+	TeamStatus     string
 }
 
 func (f AdminEntitlementFilter) Validate() error {
@@ -38,6 +39,11 @@ func (f AdminEntitlementFilter) Validate() error {
 	}
 	if f.Validity != "active" && f.Validity != "expired" && f.Validity != "all" {
 		return fmt.Errorf("%w: invalid entitlement validity", ErrInvalid)
+	}
+	switch f.TeamStatus {
+	case "", "recruiting", "closed", "full", "cancelled":
+	default:
+		return fmt.Errorf("%w: invalid team status", ErrInvalid)
 	}
 	return nil
 }
@@ -69,7 +75,9 @@ const effectiveTeamCard = `c.status IN ('active','frozen') AND o.status<>'REFUND
 	AND c.expires_at + c.paused_us * INTERVAL '1 microsecond'
 	+ CASE WHEN c.frozen_at IS NULL THEN INTERVAL '0' ELSE GREATEST(INTERVAL '0',$2::timestamptz-c.frozen_at) END > $2`
 
+// Match scanTeam's effective status before counting and paginating.
 const adminTeamsWhere = ` WHERE ($3::bigint=0 OR t.group_id=$3)
+	AND ($7='' OR $7=CASE WHEN t.status='recruiting' AND t.closes_at<=$2 THEN 'closed' ELSE t.status END)
 	AND ($4='' OR t.code ILIKE $4 OR t.product_snapshot->>'name' ILIKE $4
 	 OR t.product_snapshot->>'group_name' ILIKE $4 OR EXISTS (
 		SELECT 1 FROM month_card_cards c JOIN users u ON u.id=c.user_id
@@ -86,7 +94,7 @@ func (s *Store) ListAdminTeamEntitlements(ctx context.Context, f AdminEntitlemen
 	if err := s.syncFreezePolicy(ctx, now.UTC()); err != nil {
 		return nil, 0, err
 	}
-	args := []any{int64(0), now, f.GroupID, entitlementSearch(f.Search), f.Validity, strings.TrimSpace(f.Search)}
+	args := []any{int64(0), now, f.GroupID, entitlementSearch(f.Search), f.Validity, strings.TrimSpace(f.Search), f.TeamStatus}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return nil, 0, err
@@ -100,7 +108,7 @@ func (s *Store) ListAdminTeamEntitlements(ctx context.Context, f AdminEntitlemen
 	// Aggregate only the selected page's effective cards, keeping large histories
 	// out of the weekly-usage join. The aggregate is not a shared spending pool.
 	query := `WITH selected_teams AS (SELECT t.* FROM month_card_teams t` + adminTeamsWhere + `
-		ORDER BY t.starts_at DESC,t.id DESC LIMIT $7 OFFSET $8), card_data ` + adminCardColumns + ` AS (` +
+		ORDER BY t.starts_at DESC,t.id DESC LIMIT $8 OFFSET $9), card_data ` + adminCardColumns + ` AS (` +
 		strings.ReplaceAll(cardSelect, "$1", "$2") + ` WHERE c.team_id IN (SELECT id FROM selected_teams) AND ` + effectiveTeamCard + `),
 		usage AS (SELECT team_id,COUNT(*) AS active_cards,SUM(total_quota_usd) AS total_quota,
 		 SUM(total_used_usd) AS total_used,SUM(weekly_quota_usd) AS weekly_quota,

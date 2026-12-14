@@ -38,6 +38,28 @@ describe('separate entitlement pages', () => {
   })
   afterEach(() => wrapper?.unmount())
 
+  it('marks the first usable card without changing the saved order, and omits the badge if none remain', async () => {
+    const active = { ...card, starts_at: '2020-01-01T00:00:00Z' }
+    const cards = [
+      { ...active, id: 1, weekly_used_usd: active.weekly_quota_usd },
+      { ...active, id: 2, total_used_usd: active.total_quota_usd },
+      { ...active, id: 3, status: 'frozen' as const },
+      { ...card, id: 4 },
+      { ...active, id: 5 }
+    ]
+    vi.mocked(groupBuyAPI.cards).mockResolvedValue(cards)
+    vi.mocked(groupBuyAPI.orders).mockResolvedValue([{ group_id: 3, items: cards.map(({ id }) => ({ kind: 'card', id })) }])
+    wrapper = mount(MyGroupBuyView, { global: global() })
+    await flushPromises()
+    expect(wrapper.findAll('.wallet-order-first')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="wallet-item-card:5"]').text()).toContain('优先使用')
+    vi.mocked(groupBuyAPI.cards).mockResolvedValue(cards.slice(0, 4))
+    await wrapper.findAll('button').find(button => button.text() === zh.common.refresh)!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.wallet-order-first').exists()).toBe(false)
+    expect(groupBuyAPI.setOrder).not.toHaveBeenCalled()
+  })
+
   it('shows a gift in the wallet without weekly reset or freeze controls', async () => {
     vi.mocked(groupBuyAPI.cards).mockResolvedValue([{ ...card, card_kind: 'gift', team_id: null, team_code: '', product_name: '狂蹬卡', order_id: 0, total_quota_usd: 15, weekly_quota_usd: 15, purchase_price_cny: 0, original_price_cny: 0 }])
     vi.mocked(groupBuyAPI.orders).mockResolvedValue([{ group_id: 3, items: [{ kind: 'card', id: 1 }] }])
@@ -54,7 +76,7 @@ describe('separate entitlement pages', () => {
   it('shows group and solo month cards and freezes them while official subscriptions are disabled', async () => {
     wrapper = mount(MyGroupBuyView, { global: global() })
     await flushPromises()
-    expect(wrapper.get('h1').text()).toBe('我的拼团')
+    expect(wrapper.get('h1').text()).toBe('我的月卡')
     expect(wrapper.getComponent(MonthCardWallet).props('cards')).toHaveLength(2)
     expect(wrapper.findAll('[data-testid^="wallet-select-"]')).toHaveLength(2)
     expect(wrapper.find('[href="/purchase?tab=group-buy"]').exists()).toBe(true)
@@ -66,6 +88,23 @@ describe('separate entitlement pages', () => {
     expect(groupBuyAPI.freezeCard).toHaveBeenCalledWith(1)
     expect(wrapper.text()).toContain('解冻套餐')
     expect(subscriptionsAPI.getMySubscriptions).not.toHaveBeenCalled()
+  })
+
+  it('switches from the compact control and the card body without reordering, and closes prices on a second click', async () => {
+    wrapper = mount(MyGroupBuyView, { global: global() })
+    await flushPromises()
+    const face = () => wrapper.get('[data-testid="month-card-face"]').attributes('data-card-id')
+    await wrapper.get('[data-testid="wallet-quick-switch"]').setValue('2')
+    expect(face()).toBe('2')
+    await wrapper.get('[data-testid="wallet-item-card:1"]').trigger('click')
+    expect(face()).toBe('1')
+    const price = wrapper.get('[data-testid="wallet-price-2"]')
+    await price.trigger('click')
+    expect(price.attributes('aria-expanded')).toBe('true')
+    await price.trigger('click')
+    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    expect(face()).toBe('1')
+    expect(groupBuyAPI.setOrder).not.toHaveBeenCalled()
   })
 
   it('preserves subscription references when saving a card group consumption order', async () => {

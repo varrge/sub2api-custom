@@ -221,6 +221,35 @@ func TestAdminEntitlementsPaginationBeyondRecentTeams(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 206, total)
 	require.Empty(t, items)
+
+	f.Page = 1
+	f.TeamStatus = "recruiting"
+	items, total, err = s.ListAdminTeamEntitlements(context.Background(), f)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total)
+	require.Equal(t, card.TeamCode, items[0].Code)
+	deadline := items[0].ClosesAt
+	s.now = func() time.Time { return deadline }
+	_, total, err = s.ListAdminTeamEntitlements(context.Background(), f)
+	require.NoError(t, err)
+	require.Zero(t, total)
+	f.TeamStatus = "closed"
+	f.Search = card.TeamCode
+	items, total, err = s.ListAdminTeamEntitlements(context.Background(), f)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, total)
+	require.Equal(t, "closed", items[0].Status)
+
+	for _, status := range []string{"full", "cancelled"} {
+		_, err = db.Exec(`UPDATE month_card_teams SET status=$1 WHERE id=$2`, status, *card.TeamID)
+		require.NoError(t, err)
+		f.TeamStatus = status
+		items, total, err = s.ListAdminTeamEntitlements(context.Background(), f)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, total)
+		require.Len(t, items, 1)
+		require.Equal(t, status, items[0].Status)
+	}
 }
 
 func TestAdminEntitlementsMemberPaginationAndSoloSearch(t *testing.T) {

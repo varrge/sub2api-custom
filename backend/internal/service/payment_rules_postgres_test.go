@@ -17,6 +17,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/monthcard"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	_ "github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
@@ -42,10 +43,12 @@ func TestMonthCardOrderConsentCommitsWithOrder(t *testing.T) {
 	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	t.Cleanup(func() { _ = client.Close(); _, _ = admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`); _ = admin.Close() })
 	require.NoError(t, client.Schema.Create(ctx))
-	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "247_month_card_purchase_rules.sql"))
-	require.NoError(t, err)
-	_, err = db.Exec(string(b))
-	require.NoError(t, err)
+	for _, migration := range []string{"238_month_card_core.sql", "247_month_card_purchase_rules.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", migration))
+		require.NoError(t, err)
+		_, err = db.Exec(string(b))
+		require.NoError(t, err)
+	}
 	user, err := client.User.Create().SetEmail("rules-order@example.test").SetPasswordHash("test-only").Save(ctx)
 	require.NoError(t, err)
 	group, err := client.Group.Create().SetName("rules-order").SetPlatform("openai").SetSubscriptionType("subscription").Save(ctx)
@@ -67,6 +70,21 @@ func TestMonthCardOrderConsentCommitsWithOrder(t *testing.T) {
 	for _, d := range rules.Documents {
 		require.NoError(t, store.ReadRule(ctx, user.ID, d.ID, d.Version))
 	}
+	t.Run("confirmed price must match before creating the order", func(t *testing.T) {
+		product := monthcard.Product{GroupID: group.ID, Name: "month card", PriceCNY: 168, BaseQuotaUSD: 700, MaxMembers: 10, ForSale: true}
+		require.NoError(t, store.SaveProduct(ctx, &product))
+		for _, mode := range []string{"solo", "create"} {
+			checkout := CreateOrderRequest{UserID: user.ID, ProductID: product.ID, Mode: mode, RulesPublication: 1, RulesAccepted: true, ExpectedCardPrice: 128}
+			err := svc.prepareMonthCardOrder(ctx, &checkout)
+			require.Equal(t, "MONTH_CARD_PRICE_CHANGED", infraerrors.Reason(err))
+			require.Nil(t, checkout.monthCardPurchase)
+			for _, amount := range []float64{0, product.PriceCNY} {
+				checkout.ExpectedCardPrice = amount
+				require.NoError(t, svc.prepareMonthCardOrder(ctx, &checkout))
+				require.Equal(t, product.PriceCNY, checkout.Amount)
+			}
+		}
+	})
 	order, err := create()
 	require.NoError(t, err)
 	saved, err := client.PaymentOrder.Get(ctx, order.ID)

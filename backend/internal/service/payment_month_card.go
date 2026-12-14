@@ -87,6 +87,10 @@ func (s *PaymentService) prepareMonthCardOrder(ctx context.Context, req *CreateO
 		purchase.Discount = quote
 		req.Amount = quote.AmountCNY
 	} else {
+		// Legacy clients send a placeholder amount. Only compare an explicitly confirmed price.
+		if req.ExpectedCardPrice != 0 && req.ExpectedCardPrice != purchase.Product.PriceCNY {
+			return infraerrors.BadRequest("MONTH_CARD_PRICE_CHANGED", "月卡价格已变更，请重新选择月卡并确认价格")
+		}
 		req.Amount = purchase.Product.PriceCNY
 	}
 	req.monthCardPurchase = purchase

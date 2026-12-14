@@ -8,12 +8,13 @@ import (
 )
 
 type Executor interface {
-	Execute(context.Context, int64, string, string, string) (string, error)
+	Execute(context.Context, int64, string, string, string, func(context.Context) error) (string, error)
 }
 
 type runStore interface {
 	Due(context.Context) ([]int64, error)
-	Claim(context.Context, int64, bool) (Claim, error)
+	Claim(context.Context, int64, bool, RunRequest) (Claim, error)
+	ConsumeRequest(context.Context, Claim) error
 	Append(context.Context, Claim, Record) error
 	Finish(context.Context, Claim) error
 }
@@ -50,7 +51,7 @@ func (r *Runner) loop() {
 			if r.enabled(ctx) {
 				if ids, err := r.store.Due(ctx); err == nil {
 					for _, id := range ids {
-						_ = r.Start(ctx, id, true)
+						_ = r.Start(ctx, id, true, RunRequest{})
 					}
 				}
 			}
@@ -59,13 +60,13 @@ func (r *Runner) loop() {
 	}
 }
 
-func (r *Runner) Start(ctx context.Context, id int64, scheduled bool) error {
+func (r *Runner) Start(ctx context.Context, id int64, scheduled bool, req RunRequest) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped || !r.enabled(ctx) {
 		return ErrDisabled
 	}
-	claim, err := r.store.Claim(ctx, id, scheduled)
+	claim, err := r.store.Claim(ctx, id, scheduled, req)
 	if err != nil {
 		return err
 	}
@@ -105,7 +106,9 @@ func (r *Runner) execute(claim Claim) {
 		}
 		started := time.Now()
 		callCtx, stop := context.WithTimeout(ctx, 90*time.Second)
-		output, err := r.executor.Execute(callCtx, claim.GroupID, claim.Model, claim.Effort, prompt)
+		output, err := r.executor.Execute(callCtx, claim.GroupID, claim.Model, claim.Effort, prompt, func(ctx context.Context) error {
+			return r.store.ConsumeRequest(ctx, claim)
+		})
 		stop()
 		record := Record{Kind: kind, Model: claim.Model, Effort: claim.Effort, DurationMS: time.Since(started).Milliseconds()}
 		record.PromptVersion = "pelican-static-v1"

@@ -29,5 +29,7 @@ describe('group evaluation API contract', () => {
     expect(post).not.toHaveBeenCalled()
     expect(await runEvaluation(9)).toEqual({ accepted: true })
     expect(post).toHaveBeenCalledWith('/admin/group-evaluations/9/run')
+    expect(await runEvaluation(9, { kind: 'candy', runs: 1 })).toEqual({ accepted: true })
+    expect(post).toHaveBeenCalledWith('/admin/group-evaluations/9/run', { kind: 'candy', runs: 1 })
   })
 })

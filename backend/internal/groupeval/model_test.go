@@ -21,6 +21,39 @@ func TestEvaluationValidation(t *testing.T) {
 		change(&c)
 		require.ErrorIs(t, c.Validate(), ErrInvalid)
 	}
+
+	// Internal-only admin config (Enabled=false) can configure models/tests or automatic scheduling independently.
+	internal := DefaultConfig(2, "Internal")
+	internal.Enabled = false
+	internal.Model = "gpt-5"
+	require.NoError(t, internal.Validate())
+
+	internalAuto := internal
+	internalAuto.Automatic = true
+	require.NoError(t, internalAuto.Validate())
+
+	internalAutoMissingModel := internalAuto
+	internalAutoMissingModel.Model = ""
+	require.ErrorIs(t, internalAutoMissingModel.Validate(), ErrInvalid)
+
+	// Public() redacts disabled kind summary and internal budget fields.
+	pubCfg := DefaultConfig(3, "Public")
+	pubCfg.Enabled = true
+	pubCfg.CandyEnabled = true
+	pubCfg.PelicanEnabled = false
+	pubCfg.UsedRequests = 7
+	pubCfg.Summary = Summary{
+		CandyTotal: 3, CandyEvaluated: 3, CandyPassed: 2, CandyLastStatus: "mismatch",
+		PelicanTotal: 2, PelicanGenerated: 2, PelicanLastStatus: "generated",
+	}
+	pub := pubCfg.Public()
+	require.NotContains(t, pub, "used_requests")
+	require.NotContains(t, pub, "daily_limit")
+	sum, ok := pub["summary"].(Summary)
+	require.True(t, ok)
+	require.Equal(t, 2, sum.CandyPassed)
+	require.Zero(t, sum.PelicanTotal)
+	require.Empty(t, sum.PelicanLastStatus)
 }
 
 func TestCandyUsesFinalAnswerNotIncidentalNumbers(t *testing.T) {

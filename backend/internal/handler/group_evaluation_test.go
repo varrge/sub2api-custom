@@ -38,10 +38,17 @@ func (s *evaluationStoreStub) Records(context.Context, groupeval.Config, bool) (
 	return map[string][]groupeval.Record{"candy": {}, "pelican": {}}, nil
 }
 
-type evaluationRunnerStub struct{ calls int }
+type evaluationRunnerStub struct {
+	calls int
+	last  groupeval.RunRequest
+}
 
-func (r *evaluationRunnerStub) Start(context.Context, int64, bool) error { r.calls++; return nil }
-func (r *evaluationRunnerStub) Stop()                                    {}
+func (r *evaluationRunnerStub) Start(_ context.Context, _ int64, _ bool, req groupeval.RunRequest) error {
+	r.calls++
+	r.last = req
+	return nil
+}
+func (r *evaluationRunnerStub) Stop() {}
 
 func evalContext(method, id, body string) (*gin.Context, *httptest.ResponseRecorder) {
 	w := httptest.NewRecorder()
@@ -55,18 +62,22 @@ func evalContext(method, id, body string) (*gin.Context, *httptest.ResponseRecor
 func TestGroupEvaluationUserScopeAndNoCallsOnRead(t *testing.T) {
 	a := groupeval.DefaultConfig(1, "Allowed")
 	a.Enabled = true
+	a.GroupPlatform = service.PlatformOpenAI
 	b := groupeval.DefaultConfig(2, "Private")
 	b.Enabled = true
 	c := groupeval.DefaultConfig(3, "Disabled")
-	s := &evaluationStoreStub{items: []groupeval.Config{a, b, c}}
+	d := groupeval.DefaultConfig(4, "Old platform")
+	d.Enabled, d.GroupPlatform = true, service.PlatformAnthropic
+	s := &evaluationStoreStub{items: []groupeval.Config{a, b, c, d}}
 	runner := &evaluationRunnerStub{}
-	h := &GroupEvaluationHandler{store: s, runner: runner, groups: &channelMonitorV2GroupAuthorizerStub{groups: []service.Group{{ID: 1}, {ID: 3}}}}
+	h := &GroupEvaluationHandler{store: s, runner: runner, groups: &channelMonitorV2GroupAuthorizerStub{groups: []service.Group{{ID: 1}, {ID: 3}, {ID: 4}}}}
 	ctx, w := evalContext(http.MethodGet, "", "")
 	h.List(ctx)
 	require.Equal(t, 200, w.Code)
 	require.Contains(t, w.Body.String(), "Allowed")
 	require.NotContains(t, w.Body.String(), "Private")
 	require.NotContains(t, w.Body.String(), "Disabled")
+	require.NotContains(t, w.Body.String(), "Old platform")
 	require.NotContains(t, w.Body.String(), "daily_limit")
 	ctx, w = evalContext(http.MethodGet, "2", "")
 	h.Get(ctx)
@@ -75,6 +86,14 @@ func TestGroupEvaluationUserScopeAndNoCallsOnRead(t *testing.T) {
 	ctx, w = evalContext(http.MethodGet, "3", "")
 	h.Get(ctx)
 	require.Equal(t, 404, w.Code)
+	ctx, w = evalContext(http.MethodGet, "4", "")
+	h.Get(ctx)
+	require.Equal(t, 404, w.Code)
+	// Admin can still inspect results even when public display (Enabled) is false.
+	ctx, w = evalContext(http.MethodGet, "3", "")
+	h.AdminGet(ctx)
+	require.Equal(t, 200, w.Code)
+	require.Contains(t, w.Body.String(), "Disabled")
 	ctx, w = evalContext(http.MethodGet, "1", "")
 	h.Get(ctx)
 	require.Equal(t, 200, w.Code)
@@ -90,6 +109,21 @@ func TestGroupEvaluationRunAcceptedAndBoundedJSON(t *testing.T) {
 	h.Run(ctx)
 	require.Equal(t, 202, w.Code)
 	require.Equal(t, 1, runner.calls)
+	require.Empty(t, runner.last.Kind)
+
+	ctx, w = evalContext(http.MethodPost, "1", `{"kind":"candy","runs":1}`)
+	h.Run(ctx)
+	require.Equal(t, 202, w.Code)
+	require.Equal(t, 2, runner.calls)
+	require.Equal(t, "candy", runner.last.Kind)
+	require.Equal(t, 1, runner.last.Runs)
+
+	for _, body := range []string{"null", `{"knd":"candy"}`, "{} {}", strings.Repeat(" ", 1100) + "{}"} {
+		ctx, w = evalContext(http.MethodPost, "1", body)
+		h.Run(ctx)
+		require.Equal(t, 400, w.Code)
+	}
+
 	for _, body := range []string{"{} {}", strings.Repeat(" ", 8200) + "{}"} {
 		ctx, w = evalContext(http.MethodPut, "1", body)
 		h.Save(ctx)

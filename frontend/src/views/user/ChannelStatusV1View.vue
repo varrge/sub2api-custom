@@ -20,7 +20,7 @@
       @refresh="refresh()"
     />
 
-    <GroupEvaluationEntries />
+    <GroupEvaluationEntries ref="evaluationEntries" />
 
     <MonitorCardGrid
       :items="items"
@@ -125,7 +125,10 @@ async function reload(silent = false) {
   }
 }
 
+const evaluationEntries = ref<InstanceType<typeof GroupEvaluationEntries> | null>(null)
+
 async function refresh(silent = false) {
+  void evaluationEntries.value?.refresh?.()
   await reload(silent)
   // After base reload, refresh any cached detail records so non-7d availability
   // values stay in sync without forcing the user to switch tabs again.

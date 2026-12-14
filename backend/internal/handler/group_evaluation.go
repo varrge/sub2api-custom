@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -24,7 +25,7 @@ type evaluationStore interface {
 	Records(context.Context, groupeval.Config, bool) (map[string][]groupeval.Record, error)
 }
 type evaluationRunner interface {
-	Start(context.Context, int64, bool) error
+	Start(context.Context, int64, bool, groupeval.RunRequest) error
 	Stop()
 }
 
@@ -79,7 +80,7 @@ func evaluationResult(c *gin.Context, v any, err error) {
 	case errors.Is(err, groupeval.ErrBusy):
 		response.Error(c, http.StatusConflict, "检测正在执行或并发已满，请稍后重试")
 	case errors.Is(err, groupeval.ErrDisabled):
-		response.Error(c, http.StatusForbidden, "该分组尚未启用检测")
+		response.Error(c, http.StatusForbidden, "该分组尚未配置测试模型或未启用检测项目")
 	case errors.Is(err, groupeval.ErrBudget):
 		response.Error(c, http.StatusTooManyRequests, "该分组今日检测请求额度不足")
 	default:
@@ -130,7 +131,7 @@ func (h *GroupEvaluationHandler) List(c *gin.Context) {
 	}
 	items := []map[string]any{}
 	for _, cfg := range configs {
-		if allowed[cfg.GroupID] && cfg.Enabled {
+		if allowed[cfg.GroupID] && cfg.Enabled && cfg.GroupPlatform == service.PlatformOpenAI {
 			items = append(items, cfg.Public())
 		}
 	}
@@ -163,7 +164,7 @@ func (h *GroupEvaluationHandler) AdminGet(c *gin.Context) {
 }
 func (h *GroupEvaluationHandler) get(c *gin.Context, id int64, admin bool) {
 	cfg, err := h.store.Get(c.Request.Context(), id)
-	if err == nil && !admin && !cfg.Enabled {
+	if err == nil && !admin && (!cfg.Enabled || cfg.GroupPlatform != service.PlatformOpenAI) {
 		err = groupeval.ErrNotFound
 	}
 	if err != nil {
@@ -197,7 +198,27 @@ func (h *GroupEvaluationHandler) Run(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.runner.Start(c.Request.Context(), id, false); err != nil {
+	var req groupeval.RunRequest
+	if c.Request.Body != nil {
+		raw, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1024))
+		if err != nil {
+			response.BadRequest(c, "检测请求格式无效或过大")
+			return
+		}
+		if len(bytes.TrimSpace(raw)) > 0 {
+			d := json.NewDecoder(bytes.NewReader(raw))
+			d.DisallowUnknownFields()
+			if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+				response.BadRequest(c, "检测请求格式无效")
+				return
+			}
+			if err := d.Decode(&req); err != nil || d.Decode(new(any)) != io.EOF {
+				response.BadRequest(c, "检测请求格式无效")
+				return
+			}
+		}
+	}
+	if err := h.runner.Start(c.Request.Context(), id, false, req); err != nil {
 		evaluationResult(c, nil, err)
 		return
 	}

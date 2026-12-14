@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,9 +15,11 @@ type Store struct{ db *sql.DB }
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 const configColumns = `g.id,g.name,g.platform,COALESCE(e.revision,0),COALESCE(e.enabled,false),
- COALESCE(e.candy_enabled,true),COALESCE(e.pelican_enabled,false),COALESCE(e.automatic,false),
+ COALESCE(e.candy_enabled,true),COALESCE(e.pelican_enabled,false),COALESCE(e.automatic AND e.next_run_at IS NOT NULL,false),
  COALESCE(e.interval_seconds,600),COALESCE(e.model,''),COALESCE(e.effort,'low'),
- COALESCE(e.runs,3),COALESCE(e.daily_limit,100),e.last_run_at,e.next_run_at,
+ COALESCE(e.runs,3),COALESCE(e.daily_limit,100),
+ CASE WHEN e.usage_date=(NOW() AT TIME ZONE 'UTC')::date THEN COALESCE(e.used_requests,0) ELSE 0 END,
+ e.last_run_at,e.next_run_at,
  COALESCE(e.leased_until>NOW(),false)`
 
 type scanner interface{ Scan(...any) error }
@@ -25,11 +28,68 @@ func scanConfig(row scanner) (Config, error) {
 	var c Config
 	err := row.Scan(&c.GroupID, &c.GroupName, &c.GroupPlatform, &c.Revision, &c.Enabled, &c.CandyEnabled,
 		&c.PelicanEnabled, &c.Automatic, &c.IntervalSeconds, &c.Model, &c.Effort,
-		&c.Runs, &c.DailyLimit, &c.LastRunAt, &c.NextRunAt, &c.Running)
+		&c.Runs, &c.DailyLimit, &c.UsedRequests, &c.LastRunAt, &c.NextRunAt, &c.Running)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNotFound
 	}
 	return c, err
+}
+
+func (s *Store) loadSummaries(ctx context.Context, groupID *int64) (map[int64]Summary, error) {
+	query := `SELECT group_id, kind,
+ COUNT(*)::int,
+ COUNT(*) FILTER (WHERE status IN ('passed','mismatch'))::int,
+ COUNT(*) FILTER (WHERE status='passed')::int,
+ COUNT(*) FILTER (WHERE status='generated')::int,
+ COUNT(*) FILTER (WHERE status='error')::int,
+ COALESCE((ARRAY_AGG(status ORDER BY created_at DESC, id DESC))[1],''),
+ MAX(created_at)
+ FROM (
+  SELECT group_id, kind, status, created_at, id,
+         ROW_NUMBER() OVER (PARTITION BY group_id, kind ORDER BY created_at DESC, id DESC) AS rn
+  FROM group_evaluation_records
+  WHERE ($2::bigint IS NULL OR group_id=$2)
+ ) ranked
+ WHERE rn <= $1
+ GROUP BY group_id, kind`
+	rows, err := s.db.QueryContext(ctx, query, HistoryLimit, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	summaries := map[int64]Summary{}
+	for rows.Next() {
+		var gid int64
+		var kind, lastStatus string
+		var total, evaluated, passed, generated, errCount int
+		var lastAt sql.NullTime
+		if err := rows.Scan(&gid, &kind, &total, &evaluated, &passed, &generated, &errCount, &lastStatus, &lastAt); err != nil {
+			return nil, err
+		}
+		sum := summaries[gid]
+		var ts *time.Time
+		if lastAt.Valid {
+			t := lastAt.Time
+			ts = &t
+		}
+		switch kind {
+		case "candy":
+			sum.CandyTotal = total
+			sum.CandyEvaluated = evaluated
+			sum.CandyPassed = passed
+			sum.CandyErrors = errCount
+			sum.CandyLastStatus = lastStatus
+			sum.CandyLastAt = ts
+		case "pelican":
+			sum.PelicanTotal = total
+			sum.PelicanGenerated = generated
+			sum.PelicanErrors = errCount
+			sum.PelicanLastStatus = lastStatus
+			sum.PelicanLastAt = ts
+		}
+		summaries[gid] = sum
+	}
+	return summaries, rows.Err()
 }
 
 func (s *Store) List(ctx context.Context) ([]Config, error) {
@@ -48,13 +108,35 @@ func (s *Store) List(ctx context.Context) ([]Config, error) {
 		}
 		items = append(items, c)
 	}
-	return items, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return items, nil
+	}
+	summaries, err := s.loadSummaries(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].Summary = summaries[items[i].GroupID]
+	}
+	return items, nil
 }
 
 func (s *Store) Get(ctx context.Context, id int64) (Config, error) {
-	return scanConfig(s.db.QueryRowContext(ctx, `SELECT `+configColumns+` FROM groups g
+	c, err := scanConfig(s.db.QueryRowContext(ctx, `SELECT `+configColumns+` FROM groups g
  LEFT JOIN group_evaluation_configs e ON e.group_id=g.id
  WHERE g.id=$1 AND g.deleted_at IS NULL AND g.status='active'`, id))
+	if err != nil {
+		return Config{}, err
+	}
+	summaries, err := s.loadSummaries(ctx, &id)
+	if err != nil {
+		return Config{}, err
+	}
+	c.Summary = summaries[id]
+	return c, nil
 }
 
 func (s *Store) Save(ctx context.Context, c Config) (Config, error) {
@@ -74,7 +156,7 @@ func (s *Store) Save(ctx context.Context, c Config) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if c.Enabled && platform != "openai" {
+	if (c.Enabled || c.Automatic) && platform != "openai" {
 		return Config{}, ErrInvalid
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO group_evaluation_configs(group_id,revision) VALUES($1,0) ON CONFLICT DO NOTHING`, c.GroupID); err != nil {
@@ -94,7 +176,9 @@ func (s *Store) Save(ctx context.Context, c Config) (Config, error) {
 	_, err = tx.ExecContext(ctx, `UPDATE group_evaluation_configs SET revision=revision+1,
  enabled=$2,candy_enabled=$3,pelican_enabled=$4,automatic=$5,interval_seconds=$6,
  model=$7,effort=$8,runs=$9,daily_limit=$10,updated_at=NOW(),
- next_run_at=CASE WHEN $2 AND $5 THEN NOW()+make_interval(secs=>$6::integer) ELSE NULL END
+ next_run_at=CASE WHEN NOT $5 THEN NULL
+ WHEN automatic AND next_run_at IS NOT NULL AND interval_seconds=$6::integer THEN next_run_at
+ ELSE NOW()+make_interval(secs=>$6::integer) END
  WHERE group_id=$1`, c.GroupID, c.Enabled, c.CandyEnabled, c.PelicanEnabled, c.Automatic,
 		c.IntervalSeconds, c.Model, c.Effort, c.Runs, c.DailyLimit)
 	if err != nil {
@@ -136,7 +220,8 @@ func (s *Store) Records(ctx context.Context, c Config, admin bool) (map[string][
 
 func (s *Store) Due(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT e.group_id FROM group_evaluation_configs e JOIN groups g ON g.id=e.group_id
- WHERE g.deleted_at IS NULL AND g.status='active' AND e.enabled AND e.automatic AND e.next_run_at<=NOW()
+ WHERE g.deleted_at IS NULL AND g.status='active' AND g.platform='openai'
+ AND e.automatic AND e.model<>'' AND (e.candy_enabled OR e.pelican_enabled) AND e.next_run_at<=NOW()
  AND (e.leased_until IS NULL OR e.leased_until<=NOW()) ORDER BY e.next_run_at,e.group_id LIMIT 20`)
 	if err != nil {
 		return nil, err
@@ -155,12 +240,13 @@ func (s *Store) Due(ctx context.Context) ([]int64, error) {
 
 type Claim struct {
 	Config
-	Token string
+	Token     string
+	Scheduled bool
 }
 
-// Claim reserves the whole batch up front. A single transaction-scoped lock
-// serializes admission across instances; expired worker leases are recoverable.
-func (s *Store) Claim(ctx context.Context, id int64, scheduled bool) (Claim, error) {
+// Claim checks capacity for the whole batch. Its exclusive lease prevents any
+// other worker from consuming this group's quota while the batch is running.
+func (s *Store) Claim(ctx context.Context, id int64, scheduled bool, req RunRequest) (Claim, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Claim{}, err
@@ -175,46 +261,85 @@ func (s *Store) Claim(ctx context.Context, id int64, scheduled bool) (Claim, err
 	if err != nil {
 		return Claim{}, err
 	}
-	if !c.Enabled || (scheduled && (!c.Automatic || c.NextRunAt == nil || c.NextRunAt.After(time.Now()))) {
+	c.Model = strings.TrimSpace(c.Model)
+	if c.GroupPlatform != "openai" || c.Model == "" {
+		return Claim{}, ErrDisabled
+	}
+	if scheduled && (!c.Automatic || c.NextRunAt == nil || c.NextRunAt.After(time.Now()) || req != (RunRequest{})) {
 		return Claim{}, ErrDisabled
 	}
 	if c.Running {
 		return Claim{}, ErrBusy
 	}
+	switch req.Kind {
+	case "":
+		if req.Runs != 0 {
+			return Claim{}, ErrInvalid
+		}
+		if !c.CandyEnabled && !c.PelicanEnabled {
+			return Claim{}, ErrDisabled
+		}
+	case "candy", "pelican":
+		if req.Runs != 0 && req.Runs != 1 {
+			return Claim{}, ErrInvalid
+		}
+		c.CandyEnabled, c.PelicanEnabled, c.Runs = req.Kind == "candy", req.Kind == "pelican", 1
+	default:
+		return Claim{}, ErrInvalid
+	}
 	if err = c.Validate(); err != nil {
 		return Claim{}, err
 	}
-	var active, used int
+	var active int
 	if err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM group_evaluation_configs WHERE leased_until>NOW()`).Scan(&active); err != nil {
 		return Claim{}, err
 	}
 	if active >= 2 {
 		return Claim{}, ErrBusy
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT CASE WHEN usage_date=(NOW() AT TIME ZONE 'UTC')::date THEN used_requests ELSE 0 END
- FROM group_evaluation_configs WHERE group_id=$1`, id).Scan(&used); err != nil {
-		return Claim{}, err
-	}
-	if used+c.RequestsPerRun() > c.DailyLimit {
-		// Avoid rescanning a capped group every second.
-		if _, err = tx.ExecContext(ctx, `UPDATE group_evaluation_configs SET next_run_at=((NOW() AT TIME ZONE 'UTC')::date+1)::timestamp AT TIME ZONE 'UTC' WHERE group_id=$1`, id); err != nil {
-			return Claim{}, err
-		}
-		if err = tx.Commit(); err != nil {
-			return Claim{}, err
+	if c.UsedRequests+c.RequestsPerRun() > c.DailyLimit {
+		if scheduled {
+			// Avoid rescanning a capped group every second.
+			if _, err = tx.ExecContext(ctx, `UPDATE group_evaluation_configs SET next_run_at=((NOW() AT TIME ZONE 'UTC')::date+1)::timestamp AT TIME ZONE 'UTC' WHERE group_id=$1`, id); err != nil {
+				return Claim{}, err
+			}
+			if err = tx.Commit(); err != nil {
+				return Claim{}, err
+			}
 		}
 		return Claim{}, ErrBudget
 	}
 	token := uuid.NewString()
-	_, err = tx.ExecContext(ctx, `UPDATE group_evaluation_configs SET lease_token=$2,leased_until=NOW()+INTERVAL '20 minutes',
- usage_date=(NOW() AT TIME ZONE 'UTC')::date,used_requests=$3 WHERE group_id=$1`, id, token, used+c.RequestsPerRun())
+	_, err = tx.ExecContext(ctx, `UPDATE group_evaluation_configs SET lease_token=$2,leased_until=NOW()+INTERVAL '20 minutes' WHERE group_id=$1`, id, token)
 	if err != nil {
 		return Claim{}, err
 	}
 	if err = tx.Commit(); err != nil {
 		return Claim{}, err
 	}
-	return Claim{Config: c, Token: token}, nil
+	return Claim{Config: c, Token: token, Scheduled: scheduled}, nil
+}
+
+// ConsumeRequest runs at the HTTP send boundary. Count failed upstream attempts,
+// but not admission failures, skipped samples or an interrupted batch's remainder.
+func (s *Store) ConsumeRequest(ctx context.Context, claim Claim) error {
+	result, err := s.db.ExecContext(ctx, `UPDATE group_evaluation_configs e SET
+ used_requests=CASE WHEN usage_date=(NOW() AT TIME ZONE 'UTC')::date THEN used_requests+1 ELSE 1 END,
+ usage_date=(NOW() AT TIME ZONE 'UTC')::date
+ FROM groups g WHERE g.id=e.group_id AND g.status='active' AND g.deleted_at IS NULL AND g.platform='openai'
+ AND e.group_id=$1 AND lease_token=$2 AND leased_until>NOW() AND revision=$3
+ AND (usage_date IS DISTINCT FROM (NOW() AT TIME ZONE 'UTC')::date OR used_requests<daily_limit)`, claim.GroupID, claim.Token, claim.Revision)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrBudget
+	}
+	return nil
 }
 
 func (s *Store) Append(ctx context.Context, claim Claim, r Record) error {
@@ -245,7 +370,7 @@ func (s *Store) Append(ctx context.Context, claim Claim, r Record) error {
 
 func (s *Store) Finish(ctx context.Context, claim Claim) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE group_evaluation_configs SET lease_token=NULL,leased_until=NULL,last_run_at=NOW(),
- next_run_at=CASE WHEN enabled AND automatic THEN NOW()+make_interval(secs=>interval_seconds) ELSE NULL END
- WHERE group_id=$1 AND lease_token=$2`, claim.GroupID, claim.Token)
+ next_run_at=CASE WHEN $3 AND automatic AND next_run_at IS NOT NULL THEN NOW()+make_interval(secs=>interval_seconds) ELSE next_run_at END
+ WHERE group_id=$1 AND lease_token=$2`, claim.GroupID, claim.Token, claim.Scheduled)
 	return err
 }

@@ -42,3 +42,11 @@ Record: `id`, `kind` (`candy|pelican`), `status` (`passed|mismatch|generated|err
 - Group cap counts outbound requests, including errors; this version does not claim a precise currency budget across heterogeneous upstream pricing.
 - Candy wording allows selecting by shape: 9 round + 12 star guarantees a pair, minimum 21. Clarify that choice explicitly in the prompt, use final-answer parsing, expose/persist `expected_answer:"21"` and `prompt_version:"candy-shape-selection-v1"`. Exhaustive shape-count enumeration validates the reference. Blind draws without shape selection would require 29 and are a different task. Pelican uses `prompt_version:"pelican-static-v1"`.
 - First version executes only OpenAI-platform groups with supported OAuth/API-key accounts; all other platforms are visible as unsupported in admin and cannot be enabled. This is administrator-funded diagnostic sampling, not full end-user billing/entitlement simulation.
+
+## Scheduling and reporting in v0.2.29-custom.2
+
+- `enabled` publishes results to authorized viewers. `automatic` schedules cycles independently. A model and at least one test are required for either setting. An interval preset alone never enables scheduling.
+- Migration 278 disables dormant schedules with no next run. Existing active OpenAI schedules keep their deadlines. Changing the platform turns off publishing and scheduling while preserving history.
+- An empty run request starts one configured cycle. Sending `{"kind":"candy"}` or `{"kind":"pelican"}` starts one sample of that kind. Manual requests leave the next scheduled run unchanged.
+- A cycle must fit within the remaining daily quota. Only outbound attempts consume that quota, including upstream errors. Admission failures and unstarted samples consume none. The counter resets at UTC midnight and has no effect on user balances.
+- Summaries cover the latest ten records of each kind. Candy accuracy uses graded answers. Failures are shown separately and count toward the health indicator.

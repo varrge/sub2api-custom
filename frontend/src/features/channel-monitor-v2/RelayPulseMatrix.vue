@@ -62,11 +62,13 @@
               <button
                 v-if="canEvaluate(entry.row)"
                 type="button"
-                class="shrink-0 rounded-md border border-primary-200 px-1.5 py-1 text-[10px] font-medium text-primary-600 hover:bg-primary-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:border-primary-800 dark:text-primary-300 dark:hover:bg-primary-900/20"
+                class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+                :class="evaluationBadgeClass(entry.row)"
                 :aria-label="`${entry.row.group_name || `#${entry.row.group_id}`} · ${t('groupEvaluations.entryLabel')}`"
                 @click="requestEvaluation(entry.row)"
               >
-                {{ t('groupEvaluations.entryLabel') }}
+                <span class="h-1.5 w-1.5 rounded-full" :class="evaluationDotClass(entry.row)" />
+                <span>{{ evaluationBadgeText(entry.row) }}</span>
               </button>
             </div>
             <strong class="summary-value bg-white text-xs font-medium tabular-nums text-gray-600 dark:bg-dark-800 dark:text-gray-300">
@@ -206,6 +208,12 @@ import {
   sliceByZoom,
   type ZoomState,
 } from '@/features/channel-monitor-v2/monitorZoom'
+import type { EvaluationGroup } from '@/api/groupEvaluations'
+import {
+  candyAccuracyPercent,
+  evaluationDot,
+  resolveGroupEvaluationState,
+} from '@/features/group-evaluations/evaluationHistory'
 
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
 const { t, locale } = useI18n()
@@ -219,11 +227,20 @@ const props = withDefaults(
     showThroughput?: boolean
     /** Exact IDs from the authenticated evaluation summary API. */
     evaluationGroupIds?: number[]
+    /** Optional full group evaluation summaries for inline status badges. */
+    evaluationGroups?: EvaluationGroup[]
   }>(),
-  { showThroughput: true, evaluationGroupIds: () => [] },
+  { showThroughput: true, evaluationGroupIds: () => [], evaluationGroups: () => [] },
 )
 const emit = defineEmits<{ evaluate: [groupId: number] }>()
 const evaluationGroupIds = computed(() => new Set(props.evaluationGroupIds))
+const evaluationGroupMap = computed(() => {
+  const map = new Map<number, EvaluationGroup>()
+  for (const group of props.evaluationGroups) {
+    if (group.group_id > 0) map.set(group.group_id, group)
+  }
+  return map
+})
 
 function canEvaluate(row: MonitorMatrixRow) {
   return typeof row.group_id === 'number' && row.group_id > 0 && evaluationGroupIds.value.has(row.group_id)
@@ -231,6 +248,41 @@ function canEvaluate(row: MonitorMatrixRow) {
 
 function requestEvaluation(row: MonitorMatrixRow) {
   if (canEvaluate(row) && row.group_id !== undefined) emit('evaluate', row.group_id)
+}
+
+function evaluationBadgeText(row: MonitorMatrixRow) {
+  const label = t('groupEvaluations.entryLabel')
+  const group = row.group_id ? evaluationGroupMap.value.get(row.group_id) : undefined
+  if (!group) return label
+  const state = resolveGroupEvaluationState(group)
+  if (state === 'running' || state === 'error' || state === 'review') return `${label} · ${t(`groupEvaluations.health.${state}`)}`
+  const rate = group.candy_enabled ? candyAccuracyPercent(group.summary) : null
+  return rate !== null ? `${label} ${rate}%` : label
+}
+
+function evaluationBadgeClass(row: MonitorMatrixRow) {
+  const group = row.group_id ? evaluationGroupMap.value.get(row.group_id) : undefined
+  if (!group) {
+    return 'border-primary-200 bg-primary-50/50 text-primary-700 hover:bg-primary-50 dark:border-primary-800 dark:bg-primary-900/15 dark:text-primary-300 dark:hover:bg-primary-900/30'
+  }
+  switch (resolveGroupEvaluationState(group)) {
+    case 'running':
+      return 'border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100/70 dark:border-blue-800 dark:bg-blue-900/25 dark:text-blue-300'
+    case 'healthy':
+      return 'border-emerald-200 bg-emerald-50/80 text-emerald-700 hover:bg-emerald-100/70 dark:border-emerald-800/70 dark:bg-emerald-900/20 dark:text-emerald-300'
+    case 'review':
+      return 'border-amber-200 bg-amber-50/80 text-amber-700 hover:bg-amber-100/70 dark:border-amber-800/70 dark:bg-amber-900/20 dark:text-amber-300'
+    case 'error':
+      return 'border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100/70 dark:border-red-800/70 dark:bg-red-900/20 dark:text-red-300'
+    default:
+      return 'border-primary-200 bg-primary-50/50 text-primary-700 hover:bg-primary-50 dark:border-primary-800 dark:bg-primary-900/15 dark:text-primary-300'
+  }
+}
+
+function evaluationDotClass(row: MonitorMatrixRow) {
+  const group = row.group_id ? evaluationGroupMap.value.get(row.group_id) : undefined
+  if (!group) return 'bg-primary-500'
+  return evaluationDot(resolveGroupEvaluationState(group))
 }
 
 type AlignedSlot = { start: string; bucket?: MonitorMatrixBucket }

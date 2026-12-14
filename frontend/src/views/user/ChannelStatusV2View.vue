@@ -257,7 +257,10 @@
         />
       </section>
 
-      <GroupEvaluationEntries ref="evaluationEntries" @groups-loaded="groups => evaluationGroupIds = groups.map(group => group.group_id)" />
+      <GroupEvaluationEntries
+        ref="evaluationEntries"
+        @groups-loaded="groups => { evaluationGroups = groups; evaluationGroupIds = groups.map(group => group.group_id) }"
+      />
 
       <div class="relative min-h-[320px]">
         <MonitorTrendChart
@@ -273,6 +276,7 @@
           :health-mode="healthMode"
           :show-throughput="showThroughput"
           :evaluation-group-ids="evaluationGroupIds"
+          :evaluation-groups="evaluationGroups"
           @evaluate="evaluationEntries?.openGroup($event)"
         />
         <div
@@ -485,6 +489,7 @@ import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
 import GroupEvaluationEntries from '@/features/group-evaluations/GroupEvaluationEntries.vue'
+import type { EvaluationGroup } from '@/api/groupEvaluations'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { extractApiErrorMessage } from '@/utils/apiError'
@@ -529,6 +534,7 @@ const appStore = useAppStore()
 const { t, te, locale } = useI18n()
 const evaluationEntries = ref<InstanceType<typeof GroupEvaluationEntries> | null>(null)
 const evaluationGroupIds = ref<number[]>([])
+const evaluationGroups = ref<EvaluationGroup[]>([])
 const isAdmin = computed(() => authStore.isAdmin)
 /** Admins always see RPM/TPM; users honor the hide-throughput system setting. */
 const showThroughput = computed(() => isAdmin.value || !isChannelMonitorThroughputHidden())
@@ -752,6 +758,7 @@ async function reload(silent = true) {
   const request = new AbortController()
   controller = request
   const id = ++sequence
+  if (id > 1) void evaluationEntries.value?.refresh?.()
   refreshing.value = true
   if (!silent) loading.value = true
   try {

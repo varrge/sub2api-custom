@@ -82,6 +82,8 @@ func groupEvaluationCompleted(text string) string {
 		"data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":2,\"output_tokens\":2}}}\n\n"
 }
 
+func allowEvalSend(context.Context) error { return nil }
+
 func TestGroupEvaluationAdmissionAndMapping(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	executor, gateway, released := groupEvaluationFixture()
@@ -95,7 +97,7 @@ func TestGroupEvaluationAdmissionAndMapping(t *testing.T) {
 		_, err := io.WriteString(c.Writer, groupEvaluationCompleted("21"))
 		return &OpenAIForwardResult{}, err
 	}
-	text, err := executor.Execute(context.Background(), 1, "public-alias", "high", "exact prompt")
+	text, err := executor.Execute(context.Background(), 1, "public-alias", "high", "exact prompt", allowEvalSend)
 	require.NoError(t, err)
 	require.Equal(t, "21", text)
 	require.Equal(t, "public-alias", gateway.model, "check restrictions before channel mapping")
@@ -130,7 +132,7 @@ func TestGroupEvaluationFailsClosedAndReleases(t *testing.T) {
 			case "mapped_model_denied":
 				gateway.selection.Account.Credentials["model_mapping"] = map[string]any{"other-model": "gpt-5.4"}
 			}
-			text, err := executor.Execute(context.Background(), 1, "gpt-5.4", "medium", "prompt")
+			text, err := executor.Execute(context.Background(), 1, "gpt-5.4", "medium", "prompt", allowEvalSend)
 			require.Error(t, err)
 			require.Empty(t, text)
 			require.NotContains(t, err.Error(), "password")
@@ -170,12 +172,14 @@ func TestGroupEvaluationOneAttemptAndCancellation(t *testing.T) {
 	require.Same(t, req, unmarked)
 	client, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	attempt := &groupEvaluationAttempt{client: client}
+	charges := 0
+	attempt := &groupEvaluationAttempt{client: client, beforeSend: func(context.Context) error { charges++; return nil }}
 	req = req.WithContext(context.WithValue(context.Background(), groupEvaluationAttemptKey{}, attempt))
 	first, err := PrepareGroupEvaluationUpstreamRequest(req)
 	require.NoError(t, err)
 	_, err = PrepareGroupEvaluationUpstreamRequest(req)
 	require.ErrorIs(t, err, errGroupEvaluationFailed)
+	require.Equal(t, 1, charges)
 	cancel()
 	select {
 	case <-first.Context().Done():
@@ -193,7 +197,7 @@ func TestGroupEvaluationCancellationReleasesSlot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := executor.Execute(ctx, 1, "gpt-5.4", "medium", "prompt")
+	_, err := executor.Execute(ctx, 1, "gpt-5.4", "medium", "prompt", allowEvalSend)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	require.Less(t, time.Since(start), time.Second)
 	require.Equal(t, 1, *released)
@@ -234,7 +238,7 @@ func TestGroupEvaluationRealOpenAIForwarding(t *testing.T) {
 				account.Extra["openai_responses_mode"] = "disabled"
 			}
 			gateway.forward = real.Forward
-			text, err := executor.Execute(context.Background(), 1, "public-alias", "high", "evaluate this")
+			text, err := executor.Execute(context.Background(), 1, "public-alias", "high", "evaluate this", allowEvalSend)
 			require.NoError(t, err)
 			require.Equal(t, "21", text)
 			require.Equal(t, 1, *released)
@@ -257,4 +261,25 @@ func TestGroupEvaluationRealOpenAIForwarding(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestGroupEvaluationQuotaOnlyAtDispatch(t *testing.T) {
+	executor, gateway, _ := groupEvaluationFixture()
+	charges := 0
+	deny := func(context.Context) error { charges++; return errGroupEvaluationUnavailable }
+	gateway.restricted = true
+	_, err := executor.Execute(context.Background(), 1, "gpt-5.4", "medium", "prompt", deny)
+	require.Error(t, err)
+	require.Zero(t, charges)
+	gateway.restricted = false
+	gateway.forward = func(ctx context.Context, _ *gin.Context, _ *Account, _ []byte) (*OpenAIForwardResult, error) {
+		req := httptest.NewRequest(http.MethodPost, "https://example.test", nil).WithContext(ctx)
+		prepared, err := PrepareGroupEvaluationUpstreamRequest(req)
+		require.ErrorIs(t, err, errGroupEvaluationUnavailable)
+		require.Nil(t, prepared)
+		return nil, err
+	}
+	_, err = executor.Execute(context.Background(), 1, "gpt-5.4", "medium", "prompt", deny)
+	require.Error(t, err)
+	require.Equal(t, 1, charges)
 }

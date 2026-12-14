@@ -22,6 +22,25 @@ var (
 	ErrBudget   = errors.New("daily evaluation request limit reached")
 )
 
+type Summary struct {
+	CandyTotal        int        `json:"candy_total"`
+	CandyEvaluated    int        `json:"candy_evaluated"`
+	CandyPassed       int        `json:"candy_passed"`
+	CandyErrors       int        `json:"candy_errors"`
+	CandyLastStatus   string     `json:"candy_last_status"`
+	CandyLastAt       *time.Time `json:"candy_last_at"`
+	PelicanTotal      int        `json:"pelican_total"`
+	PelicanGenerated  int        `json:"pelican_generated"`
+	PelicanErrors     int        `json:"pelican_errors"`
+	PelicanLastStatus string     `json:"pelican_last_status"`
+	PelicanLastAt     *time.Time `json:"pelican_last_at"`
+}
+
+type RunRequest struct {
+	Kind string `json:"kind"`
+	Runs int    `json:"runs"`
+}
+
 type Config struct {
 	GroupID         int64      `json:"group_id"`
 	GroupName       string     `json:"group_name"`
@@ -36,9 +55,11 @@ type Config struct {
 	Effort          string     `json:"effort"`
 	Runs            int        `json:"runs"`
 	DailyLimit      int        `json:"daily_limit"`
+	UsedRequests    int        `json:"used_requests"`
 	LastRunAt       *time.Time `json:"last_run_at"`
 	NextRunAt       *time.Time `json:"next_run_at"`
 	Running         bool       `json:"running"`
+	Summary         Summary    `json:"summary"`
 }
 
 func DefaultConfig(id int64, name string) Config {
@@ -47,14 +68,16 @@ func DefaultConfig(id int64, name string) Config {
 
 func (c *Config) Validate() error {
 	c.Model = strings.TrimSpace(c.Model)
+	requiresPlan := c.Enabled || c.Automatic
+	hasPlan := c.Model != "" && (c.CandyEnabled || c.PelicanEnabled)
 	if c.GroupID <= 0 || c.Revision < 0 || c.IntervalSeconds < 10 || c.IntervalSeconds > 86400 ||
 		c.Runs < 1 || c.Runs > 10 || c.DailyLimit < 1 || c.DailyLimit > 1000 ||
 		(c.Effort != "low" && c.Effort != "medium" && c.Effort != "high") ||
 		!utf8.ValidString(c.Model) || len(c.Model) > 200 || strings.ContainsAny(c.Model, "\r\n\x00") ||
-		(c.Enabled && (c.Model == "" || (!c.CandyEnabled && !c.PelicanEnabled))) {
+		(requiresPlan && !hasPlan) {
 		return ErrInvalid
 	}
-	if c.Enabled && c.RequestsPerRun() > c.DailyLimit {
+	if (requiresPlan || hasPlan) && c.RequestsPerRun() > c.DailyLimit {
 		return fmt.Errorf("%w: daily limit must cover at least one run", ErrInvalid)
 	}
 	return nil
@@ -71,6 +94,19 @@ func (c Config) RequestsPerRun() int {
 	return count
 }
 
+func (c Config) PublicSummary() Summary {
+	s := c.Summary
+	if !c.CandyEnabled {
+		s.CandyTotal, s.CandyEvaluated, s.CandyPassed, s.CandyErrors = 0, 0, 0, 0
+		s.CandyLastStatus, s.CandyLastAt = "", nil
+	}
+	if !c.PelicanEnabled {
+		s.PelicanTotal, s.PelicanGenerated, s.PelicanErrors = 0, 0, 0
+		s.PelicanLastStatus, s.PelicanLastAt = "", nil
+	}
+	return s
+}
+
 // Public omits internal revision and budget fields from user-facing responses.
 func (c Config) Public() map[string]any {
 	return map[string]any{
@@ -79,6 +115,7 @@ func (c Config) Public() map[string]any {
 		"automatic": c.Automatic, "interval_seconds": c.IntervalSeconds,
 		"model": c.Model, "effort": c.Effort, "last_run_at": c.LastRunAt,
 		"next_run_at": c.NextRunAt, "running": c.Running,
+		"summary": c.PublicSummary(),
 	}
 }
 

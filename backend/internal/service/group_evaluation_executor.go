@@ -50,7 +50,7 @@ func NewGroupEvaluationExecutor(groups GroupRepository, gateway *OpenAIGatewaySe
 	return executor
 }
 
-func (e *GroupEvaluationExecutor) Execute(ctx context.Context, groupID int64, model, effort, prompt string) (string, error) {
+func (e *GroupEvaluationExecutor) Execute(ctx context.Context, groupID int64, model, effort, prompt string, beforeSend func(context.Context) error) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -129,13 +129,13 @@ func (e *GroupEvaluationExecutor) Execute(ctx context.Context, groupID int64, mo
 			if gateway, ok := e.gateway.(*OpenAIGatewayService); ok && gateway.pluginManager.ShouldRouteOpenAIOAuth(account) {
 				return "", errGroupEvaluationUnsupported
 			}
-			return e.forward(admissionCtx, group, account, forwardModel, effort, prompt)
+			return e.forward(admissionCtx, group, account, forwardModel, effort, prompt, beforeSend)
 		}()
 	}
 	return "", errGroupEvaluationUnavailable
 }
 
-func (e *GroupEvaluationExecutor) forward(ctx context.Context, group *Group, account *Account, model, effort, prompt string) (string, error) {
+func (e *GroupEvaluationExecutor) forward(ctx context.Context, group *Group, account *Account, model, effort, prompt string, beforeSend func(context.Context) error) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -154,7 +154,7 @@ func (e *GroupEvaluationExecutor) forward(ctx context.Context, group *Group, acc
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
 	defer cancel()
-	forwardCtx = context.WithValue(forwardCtx, groupEvaluationAttemptKey{}, &groupEvaluationAttempt{client: forwardCtx})
+	forwardCtx = context.WithValue(forwardCtx, groupEvaluationAttemptKey{}, &groupEvaluationAttempt{client: forwardCtx, beforeSend: beforeSend})
 	forwardCtx = WithHTTPUpstreamRedirectsDisabled(forwardCtx)
 	writer := &groupEvaluationWriter{ctx: forwardCtx, cancel: cancel, header: make(http.Header)}
 	c, _ := gin.CreateTestContext(writer)
@@ -313,8 +313,9 @@ func (w *groupEvaluationWriter) appendText(text string) {
 type groupEvaluationAttemptKey struct{}
 
 type groupEvaluationAttempt struct {
-	client context.Context
-	sent   atomic.Bool
+	client     context.Context
+	sent       atomic.Bool
+	beforeSend func(context.Context) error
 }
 
 // PrepareGroupEvaluationUpstreamRequest is used at the actual HTTP send seam.
@@ -328,8 +329,11 @@ func PrepareGroupEvaluationUpstreamRequest(req *http.Request) (*http.Request, er
 	if err := attempt.client.Err(); err != nil {
 		return nil, err
 	}
-	if !attempt.sent.CompareAndSwap(false, true) {
+	if attempt.beforeSend == nil || !attempt.sent.CompareAndSwap(false, true) {
 		return nil, errGroupEvaluationFailed
+	}
+	if err := attempt.beforeSend(attempt.client); err != nil {
+		return nil, err
 	}
 	// Preserve forwarding metadata but cancel the socket as soon as the
 	// evaluation ends, rather than entering the ordinary user billing drain.

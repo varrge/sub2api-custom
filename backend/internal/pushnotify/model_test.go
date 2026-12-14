@@ -89,6 +89,11 @@ func TestServerchanSendKeyValidationErrors(t *testing.T) {
 	for _, tc := range []struct{ name, key, message string }{
 		{"empty", " \n\t", "请填写 Server 酱 SendKey"},
 		{"prefix", "wrong-secret", "SCT 或 sctp 开头"},
+		{"max-case", "SCX-123-ABCDEFGHIJKLMNOPQRSTUVWX", "scx-"},
+		{"max-uid", "scx-abc-ABCDEFGHIJKLMNOPQRSTUVWX", "数字 UID"},
+		{"max-short", "scx-123-secret", "24 位"},
+		{"max-long", "scx-123-ABCDEFGHIJKLMNOPQRSTUVWXY", "24 位"},
+		{"max-invalid-character", "scx-123-ABCDEFGHIJKLMNOPQRSTUVW_", "24 位"},
 		{"missing-uid", "sctptsecret", "sctp<数字 UID>t<密钥>"},
 		{"missing-separator", "sctp123secret", "sctp<数字 UID>t<密钥>"},
 		{"empty-sc3-token", "sctp123t", "sctp<数字 UID>t<密钥>"},
@@ -117,6 +122,71 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+const testMaxKey = "scx-123-aB1234567890cD1234567890"
+
+func TestServerchanMaxRenderingAndMasking(t *testing.T) {
+	channel := testChannel()
+	channel.Type, channel.Credential = "serverchan", testMaxKey
+	channel.TitleTemplate = strings.Repeat("测", 105)
+	channel.BodyTemplate = strings.Repeat("文", 10922) + "ab"
+	require.NoError(t, validateChannel(channel))
+	masked := publicConfig(Config{Channels: []Channel{channel}}).Channels[0]
+	require.Empty(t, masked.Credential)
+	require.Equal(t, "123.max.ft07.com", masked.EndpointHint)
+	for _, input := range []Channel{channel, masked, {Type: "serverchan", EndpointHint: "max.ft07.com", TitleTemplate: channel.TitleTemplate, BodyTemplate: channel.BodyTemplate}} {
+		message, err := Render(input, Sample("team.full"), "站点")
+		require.NoError(t, err)
+		require.Equal(t, strings.Repeat("测", 100), message.Title)
+		require.Len(t, message.Body, 32*1024)
+	}
+	channel.BodyTemplate = "{{summary}}"
+	_, err := Render(channel, Event{Values: map[string]string{"summary": strings.Repeat("文", 10923)}}, "站点")
+	require.ErrorIs(t, err, ErrInvalid)
+}
+
+func TestServerchanMaxDelivery(t *testing.T) {
+	channel := testChannel()
+	channel.Type, channel.Credential, channel.ServerchanChannel = "serverchan", " "+testMaxKey+" ", "9|18"
+	delivery := Delivery{Event: "team.full", EventKey: "42", Title: "已满团", Body: "## 详情", Tags: "月卡|运营"}
+	for _, test := range []struct {
+		name, response string
+		status         int
+		success        bool
+	}{
+		{"accepted", `{"pushid":"401","message_id":"401"}`, 200, true},
+		{"old response", `{"code":0}`, 200, false},
+		{"missing id", `{"pushid":"401"}`, 200, false},
+		{"mismatched ids", `{"pushid":"401","message_id":"402"}`, 200, false},
+		{"invalid ids", `{"pushid":"error","message_id":"error"}`, 200, false},
+		{"invalid response", `INVALID`, 200, false},
+		{"wrong status", `{"pushid":"401","message_id":"401"}`, 201, false},
+		{"unauthorized", testMaxKey, 401, false},
+		{"forbidden", testMaxKey, 403, false},
+		{"limited", "", 429, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sender := &Sender{client: &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+				require.Equal(t, http.MethodPost, request.Method)
+				require.Equal(t, "https://123.max.ft07.com/v1/send", request.URL.String())
+				require.Equal(t, "Bearer "+testMaxKey, request.Header.Get("Authorization"))
+				require.Equal(t, "application/json", request.Header.Get("Content-Type"))
+				require.Equal(t, "ops-1:team.full:42", request.Header.Get("X-Notification-ID"))
+				body, err := io.ReadAll(request.Body)
+				require.NoError(t, err)
+				require.JSONEq(t, `{"title":"已满团","desp":"## 详情","tags":["月卡","运营"]}`, string(body))
+				return &http.Response{StatusCode: test.status, Body: io.NopCloser(strings.NewReader(test.response))}, nil
+			})}}
+			err := sender.Send(context.Background(), channel, delivery)
+			if test.success {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+				require.NotContains(t, err.Error(), testMaxKey)
+			}
+		})
+	}
+}
+
 func TestSenderPayloadAndProviderAcknowledgement(t *testing.T) {
 	for _, tc := range []struct {
 		name, kind, key, format, response string
@@ -139,6 +209,7 @@ func TestSenderPayloadAndProviderAcknowledgement(t *testing.T) {
 			d := Delivery{Event: "team.full", EventKey: "42", Title: "已满团", Body: "## 详情", Tags: "月卡|运营", OccurredAt: time.Now()}
 			s := &Sender{client: &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				require.Equal(t, "POST", r.Method)
+				require.Empty(t, r.Header.Get("Authorization"))
 				if strings.HasPrefix(tc.key, "sctp") {
 					require.Equal(t, "123.push.ft07.com", r.URL.Host)
 					require.Equal(t, "/send/"+tc.key+".send", r.URL.Path)

@@ -41,7 +41,7 @@
               </span>
             </div>
             <p class="text-xs text-neutral-500 dark:text-neutral-400">
-              {{ localText('支持通过 Server酱 或通用自定义 Webhook 发送管理、安全与计费事件提醒', 'Send administrative, security and billing alerts via Server酱 or Custom Webhooks.') }}
+              {{ localText('通过 Server酱 Max、Server酱 3、Turbo 或 Webhook 发送管理、安全与计费提醒', 'Send administrative, security and billing alerts via ServerChan Max, ServerChan 3, Turbo or webhooks.') }}
             </p>
           </div>
         </div>
@@ -225,7 +225,7 @@
                   </label>
                   <div class="flex h-[34px] items-center rounded-lg border border-neutral-200 bg-neutral-50 px-3 text-xs text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-300">
                     <span class="font-mono font-medium">
-                      {{ selectedChannel.type === 'serverchan' ? 'Server酱 (SendKey)' : '通用自定义 Webhook (HTTP POST)' }}
+                      {{ isServerchanMax ? 'Server酱 Max (JSON)' : selectedChannel.type === 'serverchan' ? 'Server酱 (SendKey)' : '通用自定义 Webhook (HTTP POST)' }}
                     </span>
                   </div>
                 </div>
@@ -250,7 +250,7 @@
                     type="password"
                     autocomplete="new-password"
                     class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-1.5 text-xs font-mono text-neutral-900 placeholder-neutral-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:placeholder-neutral-500"
-                    :placeholder="selectedChannel.configured ? localText('留空保留已保存配置', 'Leave blank to keep saved credential') : (selectedChannel.type === 'serverchan' ? localText('SCT 开头或 sctp<数字 UID>t<密钥>', 'SCT key or sctp<UID>t<token>') : 'https://example.com/webhook')"
+                    :placeholder="selectedChannel.configured ? localText('留空保留已保存配置', 'Leave blank to keep saved credential') : (selectedChannel.type === 'serverchan' ? 'scx-<UID>-… / sctp… / SCT…' : 'https://example.com/webhook')"
                   />
                   <p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                     {{ selectedChannel.configured
@@ -259,12 +259,12 @@
                     }}
                   </p>
                   <p v-if="selectedChannel.type === 'serverchan'" class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {{ localText('支持 Server 酱 Turbo 和 Server 酱 3。请使用官网复制按钮获取完整 SendKey；不要粘贴带省略号的展示文本或整条 API 链接。', 'Supports ServerChan Turbo and ServerChan 3. Use the website’s copy button to get the full SendKey, not shortened text with ellipses or the full API URL.') }}
+                    {{ localText('粘贴完整 SendKey 即可自动识别版本。Max 密钥以 scx- 开头，区分大小写，接收通道由 Max 控制台管理。请勿粘贴 API 链接。', 'Paste the full SendKey to detect the version automatically. Max keys start with scx- and are case-sensitive. Manage recipients in the Max console. Do not paste the API URL.') }}
                   </p>
                 </div>
 
                 <!-- Serverchan Channel Param -->
-                <div v-if="selectedChannel.type === 'serverchan'" class="sm:col-span-2">
+                <div v-if="selectedChannel.type === 'serverchan' && !isServerchanMax" class="sm:col-span-2">
                   <label for="serverchan-channel" class="mb-1 block text-xs font-medium text-neutral-700 dark:text-neutral-300">
                     {{ localText('Server酱 推送通道 (可选)', 'Server酱 Channel (Optional)') }}
                   </label>
@@ -412,7 +412,7 @@
                     :placeholder="localText('如: 账务|系统 或者 {{event_name}}', 'e.g. Billing|Alert or {{event_name}}')"
                   />
                   <p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                    {{ localText('以 | 分隔。原生标签分组仅 Server酱³ 支持，Turbo 将保留在正文中', 'Separated by |. Native tags are Server酱³ only; Turbo keeps tags in body') }}
+                    {{ localText('用 | 分隔标签。Max 和 Server酱 3 支持原生标签，Turbo 将标签附在正文中。', 'Separate tags with |. Max and ServerChan 3 support native tags. Turbo appends tags to the message body.') }}
                   </p>
                 </div>
 
@@ -630,6 +630,7 @@ const {
   dirty,
   selectedId,
   selectedChannel,
+  isServerchanMax,
   eventOptions,
   variables,
   logs,

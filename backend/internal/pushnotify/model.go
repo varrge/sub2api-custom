@@ -23,6 +23,7 @@ var (
 	placeholder = regexp.MustCompile(`{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}`)
 	sendKey     = regexp.MustCompile(`^[A-Za-z0-9._~-]+$`)
 	sc3Key      = regexp.MustCompile(`^sctp([0-9]+)t`)
+	scMaxKey    = regexp.MustCompile(`^scx-([0-9]{1,63})-[A-Za-z0-9]{24}$`)
 	channelIDs  = regexp.MustCompile(`^[0-9]+(\|[0-9]+)*$`)
 	channelID   = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 )
@@ -91,11 +92,25 @@ type Delivery struct {
 
 func invalid(message string) error { return fmt.Errorf("%w：%s", ErrInvalid, message) }
 
+func (channel Channel) isServerchanMax() bool {
+	if channel.Type != "serverchan" {
+		return false
+	}
+	if key := strings.TrimSpace(channel.Credential); key != "" {
+		return strings.HasPrefix(key, "scx-")
+	}
+	return channel.EndpointHint == "max.ft07.com" || strings.HasSuffix(channel.EndpointHint, ".max.ft07.com")
+}
+
 func validateTemplates(c Channel) error {
 	if strings.TrimSpace(c.TitleTemplate) == "" || utf8.RuneCountInString(c.TitleTemplate) > 200 || strings.ContainsAny(c.TitleTemplate, "\r\n") {
 		return invalid("标题不能为空，且不能超过 200 字或包含换行")
 	}
-	if len(c.BodyTemplate) > 28000 || len(c.TagsTemplate) > 500 {
+	bodyLimit := 28000
+	if c.isServerchanMax() {
+		bodyLimit = 32 * 1024
+	}
+	if len(c.BodyTemplate) > bodyLimit || len(c.TagsTemplate) > 500 {
 		return invalid("正文或标签过长")
 	}
 	for _, text := range []string{c.TitleTemplate, c.BodyTemplate, c.TagsTemplate} {
@@ -152,8 +167,15 @@ func destination(c Channel) (string, error) {
 		if len(key) > 4096 {
 			return "", invalid("Server 酱 SendKey 不能超过 4096 个字符")
 		}
+		if strings.HasPrefix(key, "scx-") {
+			match := scMaxKey.FindStringSubmatch(key)
+			if match == nil {
+				return "", invalid("Server酱 Max 的 SendKey 格式应为 scx-<数字 UID>-<24 位字母或数字>，请复制完整 SendKey 并保留大小写")
+			}
+			return "https://" + match[1] + ".max.ft07.com/v1/send", nil
+		}
 		if !strings.HasPrefix(key, "SCT") && !strings.HasPrefix(key, "sctp") {
-			return "", invalid("SendKey 必须以 SCT 或 sctp 开头，请从 Server 酱官网复制完整 SendKey，不要填写 API 链接")
+			return "", invalid("SendKey 必须以 scx-、SCT 或 sctp 开头，请从 Server 酱官网复制完整 SendKey，不要填写 API 链接")
 		}
 		// The SDK only parses the UID prefix; retain URL-safe opaque token characters.
 		if !sendKey.MatchString(key) {
@@ -222,14 +244,16 @@ func Render(c Channel, event Event, site string) (Message, error) {
 		})
 	}
 	m := Message{Title: strings.ReplaceAll(strings.ReplaceAll(replace(c.TitleTemplate, false), "\n", " "), "\r", " "), Body: replace(c.BodyTemplate, true), Tags: replace(c.TagsTemplate, false)}
-	limit := 200
-	if c.Type == "serverchan" {
+	limit, bodyLimit := 200, 30000
+	if c.isServerchanMax() {
+		limit, bodyLimit = 100, 32*1024
+	} else if c.Type == "serverchan" {
 		limit = 32
 	}
 	if r := []rune(m.Title); len(r) > limit {
 		m.Title = string(r[:limit])
 	}
-	if strings.TrimSpace(m.Title) == "" || len(m.Body) > 30000 || len(m.Tags) > 500 || strings.ContainsAny(m.Tags, "\r\n") {
+	if strings.TrimSpace(m.Title) == "" || len(m.Body) > bodyLimit || len(m.Tags) > 500 || strings.ContainsAny(m.Tags, "\r\n") {
 		return Message{}, invalid("渲染后的通知为空或过长")
 	}
 	m.Tags = strings.TrimSpace(m.Tags)

@@ -107,6 +107,62 @@ func TestPostgresServerchanCredentialSaveAndValidation(t *testing.T) {
 	require.Len(t, unchanged.Channels, 1)
 }
 
+func TestPostgresServerchanMaxSwitchAndRetry(t *testing.T) {
+	store, db := pushDB(t)
+	ctx := context.Background()
+	cfg := configure(t, store)
+	channel := &cfg.Channels[0]
+	channel.Type, channel.Credential, channel.ServerchanChannel = "serverchan", "SCToldkey", "9|18"
+	cfg, err := store.Save(ctx, cfg)
+	require.NoError(t, err)
+	completed(t, db, 1)
+	require.NoError(t, store.Collect(ctx))
+	cfg.Channels[0].Credential = testMaxKey
+	cfg, err = store.Save(ctx, cfg)
+	require.NoError(t, err)
+	require.Empty(t, cfg.Channels[0].ServerchanChannel)
+	require.Empty(t, cfg.Channels[0].Credential)
+	require.Equal(t, "123.max.ft07.com", cfg.Channels[0].EndpointHint)
+	cfg, err = store.Save(ctx, cfg)
+	require.NoError(t, err)
+	require.NoError(t, store.Test(ctx, "ops-1", cfg.Revision))
+	status := http.StatusTooManyRequests
+	store.sender.client.Transport = roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		require.Equal(t, "Bearer "+testMaxKey, request.Header.Get("Authorization"))
+		return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": {"180"}}, Body: io.NopCloser(strings.NewReader(`{"pushid":"42","message_id":"42"}`))}, nil
+	})
+	before := time.Now()
+	more, err := store.DeliverOne(ctx)
+	require.NoError(t, err)
+	require.True(t, more)
+	var retryAt time.Time
+	require.NoError(t, db.QueryRow(`SELECT next_attempt_at FROM push_notification_deliveries WHERE event='test'`).Scan(&retryAt))
+	require.True(t, retryAt.After(before.Add(179*time.Second)))
+	more, err = store.DeliverOne(ctx)
+	require.NoError(t, err)
+	require.False(t, more)
+	status = http.StatusOK
+	sqlExec(t, db, `UPDATE push_notification_deliveries SET next_attempt_at=NOW() WHERE event='test'`)
+	_, err = store.DeliverOne(ctx)
+	require.NoError(t, err)
+	history, err := store.History(ctx)
+	require.NoError(t, err)
+	require.Len(t, history, 2)
+	require.Equal(t, "sent", history[0].Status)
+	require.Equal(t, 2, history[0].Attempts)
+	require.Equal(t, "cancelled", history[1].Status)
+	status = http.StatusUnauthorized
+	completed(t, db, 2)
+	require.NoError(t, store.Collect(ctx))
+	_, err = store.DeliverOne(ctx)
+	require.NoError(t, err)
+	history, err = store.History(ctx)
+	require.NoError(t, err)
+	require.Equal(t, "failed", history[0].Status)
+	require.Contains(t, history[0].Error, "401")
+	require.Equal(t, 1, history[0].Attempts)
+}
+
 func TestPostgresCapturesCommittedTransitionsAndNoHistoryReplay(t *testing.T) {
 	s, db := pushDB(t)
 	ctx := context.Background()

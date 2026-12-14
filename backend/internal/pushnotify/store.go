@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,6 +93,9 @@ func (s *Store) Save(ctx context.Context, next Config) (Config, error) {
 		}
 		ch.Configured = false
 		ch.EndpointHint = ""
+		if ch.isServerchanMax() {
+			ch.ServerchanChannel = ""
+		}
 		ch.EventSince = map[string]time.Time{}
 		if err = validateChannel(*ch); err != nil {
 			return Config{}, fmt.Errorf("第 %d 个推送渠道（%s）：%w", i+1, ch.Name, err)
@@ -382,6 +386,7 @@ func (s *Store) DeliverOne(ctx context.Context) (bool, error) {
 	}
 	sendErr := s.sender.Send(ctx, *ch, d)
 	status, note := "sent", ""
+	var retryAt *time.Time
 	var sentAt *time.Time
 	if sendErr == nil {
 		now := time.Now()
@@ -389,12 +394,22 @@ func (s *Store) DeliverOne(ctx context.Context) (bool, error) {
 	} else {
 		note = sendErr.Error()
 		status = "pending"
+		var failure *serverchanMaxError
+		if errors.As(sendErr, &failure) {
+			if !failure.retryAt.IsZero() {
+				retryAt = &failure.retryAt
+			}
+			switch failure.status {
+			case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden:
+				status = "failed"
+			}
+		}
 		if d.Attempts >= 3 {
 			status = "failed"
 		}
 	}
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	_, err = s.db.ExecContext(finishCtx, `UPDATE push_notification_deliveries SET status=CASE WHEN invalidated AND $2<>'sent' THEN 'cancelled' ELSE $2 END,error=$3,sent_at=$4,next_attempt_at=NOW()+($5*INTERVAL '30 seconds') WHERE id=$1 AND status='sending' AND attempts=$6`, d.ID, status, note, sentAt, d.Attempts, d.Attempts)
+	_, err = s.db.ExecContext(finishCtx, `UPDATE push_notification_deliveries SET status=CASE WHEN invalidated AND $2<>'sent' THEN 'cancelled' ELSE $2 END,error=$3,sent_at=$4,next_attempt_at=GREATEST(NOW()+($6::integer*INTERVAL '30 seconds'),$5::timestamptz) WHERE id=$1 AND status='sending' AND attempts=$6`, d.ID, status, note, sentAt, retryAt, d.Attempts)
 	return true, err
 }

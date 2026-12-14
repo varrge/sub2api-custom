@@ -26,6 +26,12 @@ export function usePushNotifications() {
   const loaded = computed(() => baseline.value !== '')
   const loading = ref(true), saving = ref(false), error = ref(''), selectedId = ref('')
   const selectedChannel = computed(() => config.value.channels.find(c => c.id === selectedId.value))
+  const isServerchanMax = computed(() => {
+    const channel = selectedChannel.value
+    if (channel?.type !== 'serverchan') return false
+    const key = channel.credential.trim()
+    return key ? key.startsWith('scx-') : channel.endpoint_hint.endsWith('.max.ft07.com')
+  })
   const dirty = computed(() => baseline.value !== '' && JSON.stringify(config.value) !== baseline.value)
   const eventOptions = computed(() => events.map(([id, zh, en, hintZh, hintEn]) => ({ id, name: localText(zh, en), description: localText(hintZh, hintEn) })))
   const logs = ref<PushDelivery[]>([]), preview = ref<PushPreview | null>(null)
@@ -73,7 +79,8 @@ export function usePushNotifications() {
     if (!channel) return
     const version = ++previewVersion
     previewLoading.value = true; error.value = ''
-    try { const rendered = await pushNotificationsApi.preview({ ...channel, credential: '' }, previewEvent.value); if (version === previewVersion) preview.value = rendered }
+    const endpointHint = isServerchanMax.value ? 'max.ft07.com' : ''
+    try { const rendered = await pushNotificationsApi.preview({ ...channel, credential: '', endpoint_hint: endpointHint }, previewEvent.value); if (version === previewVersion) preview.value = rendered }
     catch (e) { if (version === previewVersion) error.value = message(e) }
     finally { if (version === previewVersion) previewLoading.value = false }
   }
@@ -92,5 +99,5 @@ export function usePushNotifications() {
   })
   watch(() => JSON.stringify([selectedChannel.value, previewEvent.value]), () => { ++previewVersion; preview.value = null; previewLoading.value = false })
   onMounted(reload)
-  return { localText, config, loading, loaded, saving, error, dirty, selectedId, selectedChannel, eventOptions, variables: pushVariables, logs, preview, previewEvent, previewLoading, testing, addChannel, removeChannel, save, reload, loadLogs, renderPreview, testSelected }
+  return { localText, config, loading, loaded, saving, error, dirty, selectedId, selectedChannel, isServerchanMax, eventOptions, variables: pushVariables, logs, preview, previewEvent, previewLoading, testing, addChannel, removeChannel, save, reload, loadLogs, renderPreview, testSelected }
 }

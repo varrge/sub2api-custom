@@ -26,6 +26,29 @@ beforeEach(() => {
 })
 
 describe('Push notification settings', () => {
+  it('detects Max on key replacement and previews without sending its key', async () => {
+    const saved = config()
+    saved.channels[0].endpoint_hint = '123.max.ft07.com'
+    vi.mocked(pushNotificationsApi.save).mockResolvedValueOnce(saved)
+    vi.mocked(pushNotificationsApi.preview).mockResolvedValue({ title: '标题', body: '正文', tags: '运营' })
+    const wrapper = await view()
+    const key = 'scx-123-aB1234567890cD1234567890'
+    expect(wrapper.find('#serverchan-channel').exists()).toBe(true)
+    await wrapper.get('#channel-credential').setValue(key)
+    expect(wrapper.text()).toContain('Server酱 Max (JSON)')
+    expect(wrapper.find('#serverchan-channel').exists()).toBe(false)
+    await button(wrapper, '生成预览').trigger('click')
+    await flushPromises()
+    expect(pushNotificationsApi.preview).toHaveBeenCalledWith(expect.objectContaining({ credential: '', endpoint_hint: 'max.ft07.com' }), 'payment.recharged')
+    await button(wrapper, '保存修改').trigger('click')
+    await flushPromises()
+    expect(pushNotificationsApi.save).toHaveBeenCalledWith(expect.objectContaining({ channels: [expect.objectContaining({ credential: key })] }))
+    expect((wrapper.get('#channel-credential').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.find('#serverchan-channel').exists()).toBe(false)
+    await wrapper.get('#channel-credential').setValue('SCTnewsecret')
+    expect(wrapper.find('#serverchan-channel').exists()).toBe(true)
+  })
+
   it('saves security event selections and previews trusted IP metadata', async () => {
     vi.mocked(pushNotificationsApi.preview).mockResolvedValue({ title: '管理员账号登录失败', body: '目标管理员账号：admin@example.test\n\n客户端 IP：203.0.113.10\n\n连接对端 IP：172.30.253.3', tags: '安全' })
     const w = await view()

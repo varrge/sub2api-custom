@@ -39,8 +39,8 @@ function effectiveRate(quota: number) { return props.product && quota > 0 ? (pro
 .pdd-list { margin: .5rem 0 0; padding: 0; list-style: none; border: 1px solid rgb(229 229 233 / .8); border-radius: .75rem; overflow: hidden; background: rgb(255 255 255 / .5); }
 .pdd-stage { min-width: 0; padding: .5rem .75rem; } .pdd-stage + .pdd-stage { border-top: 1px solid rgb(245 245 247 / .8); }
 .pdd-stage-head { display: flex; min-width: 0; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .125rem .5rem; }
-.pdd-stage-name { min-width: 0; font-weight: 500; color: rgb(55 65 81); } .pdd-stage-quota { min-width: 0; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(138 92 36); }
+.pdd-stage-name { min-width: 0; font-weight: 500; color: rgb(55 65 81); } .pdd-stage-quota { min-width: 0; font-weight: 700; font-variant-numeric: tabular-nums; color: rgb(59 91 219); }
 .pdd-stage-sub { display: flex; min-width: 0; flex-wrap: wrap; gap: .125rem .375rem; margin-top: .125rem; font-size: .75rem; line-height: 1.5; font-variant-numeric: tabular-nums; color: rgb(100 116 139); }
-.pdd-diff { color: rgb(138 92 36); }
-.dark .pdd-meta,.dark .pdd-text,.dark .pdd-note,.dark .pdd-stage-sub { color: rgb(148 163 184); } .dark .pdd-heading { color: rgb(161 161 170); } .dark .pdd-stage-name { color: rgb(203 213 225); } .dark .pdd-stage-quota,.dark .pdd-diff { color: rgb(229 185 154); } .dark .pdd-list { border-color: rgb(46 46 53 / .7); background: rgb(18 18 21 / .4); } .dark .pdd-stage + .pdd-stage { border-top-color: rgb(46 46 53 / .4); }
+.pdd-diff { color: rgb(59 91 219); }
+.dark .pdd-meta,.dark .pdd-text,.dark .pdd-note,.dark .pdd-stage-sub { color: rgb(148 163 184); } .dark .pdd-heading { color: rgb(156 163 175); } .dark .pdd-stage-name { color: rgb(203 213 225); } .dark .pdd-stage-quota,.dark .pdd-diff { color: rgb(141 168 255); } .dark .pdd-list { border-color: var(--surface-border); background: var(--surface-inset); } .dark .pdd-stage + .pdd-stage { border-top-color: var(--surface-border); }
 </style>

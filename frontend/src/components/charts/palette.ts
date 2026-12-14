@@ -1,9 +1,9 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 
-// Copper leads; muted secondary hues keep adjacent data series distinguishable.
+// Obsidian & Mist cool ice-indigo leads; balanced secondary hues keep adjacent series clear.
 export const chartPalette = [
-  '#c9976f', '#839b93', '#8c91ac', '#beaa82', '#ac8d96', '#7e9eac',
-  '#d7bca4', '#78867c', '#a5a4b7', '#b59875', '#8b717b', '#a1b7ba',
+  '#6e8efb', '#38bdf8', '#34d399', '#a78bfa', '#60a5fa', '#2dd4bf',
+  '#93c5fd', '#6ee7b7', '#c4b5fd', '#818cf8', '#5eead4', '#94a3b8',
 ]
 
 export function useChartDarkMode() {

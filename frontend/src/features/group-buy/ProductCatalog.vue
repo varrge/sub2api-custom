@@ -84,14 +84,15 @@ onMounted(load)
 
 <style scoped>
 .gbp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .375rem; }
-.gbp-cell { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: .0625rem; border-radius: .5rem; padding: .375rem .25rem; text-align: center; background: rgb(250 244 237 / .8); border: 1px solid rgb(242 215 192 / .4); }
-.gbp-cell-initial { border-color: rgb(201 151 111 / .55); background: linear-gradient(135deg, rgb(250 244 237 / .95), rgb(247 230 216 / .85)); }
-.dark .gbp-cell { background: rgb(61 40 18 / .35); border-color: rgb(107 69 32 / .5); }
+.gbp-cell { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; gap: .0625rem; border-radius: .5rem; padding: .375rem .25rem; text-align: center; background: var(--surface-inset); border: 1px solid var(--surface-border); }
+.gbp-cell-initial { border-color: rgb(79 110 247 / .32); background: rgb(79 110 247 / .07); }
+.dark .gbp-cell { background: var(--surface-inset); border-color: var(--surface-border); }
+.dark .gbp-cell-initial { border-color: rgb(141 168 255 / .32); background: rgb(141 168 255 / .10); }
 .gbp-cell-label, .gbp-cell-amount { max-width: 100%; overflow-wrap: anywhere; line-height: 1.25; }
-.gbp-cell-label { font-size: .6875rem; color: rgb(110 110 118); }
+.gbp-cell-label { font-size: .6875rem; color: rgb(102 112 133); }
 .gbp-cell-amount { font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: rgb(15 23 42); }
-.dark .gbp-cell-label { color: rgb(161 161 170); } .dark .gbp-cell-amount { color: #f8fafc; }
-.gbp-more { cursor: pointer; color: rgb(138 92 36); } .dark .gbp-more, .dark .gbp-rules { color: rgb(229 185 154); }
-.gbp-more:focus-visible, .gbp-rules:focus-visible { outline: 2px solid rgb(201 151 111 / .6); outline-offset: 2px; }
-.gbp-rules { width: 100%; text-align: left; font-size: .75rem; font-weight: 500; color: rgb(138 92 36); text-decoration: underline dotted; text-underline-offset: 3px; }
+.dark .gbp-cell-label { color: rgb(156 163 175); } .dark .gbp-cell-amount { color: #f8fafc; }
+.gbp-more { cursor: pointer; color: rgb(59 91 219); } .dark .gbp-more, .dark .gbp-rules { color: rgb(141 168 255); }
+.gbp-more:focus-visible, .gbp-rules:focus-visible { outline: 2px solid rgb(79 110 247 / .5); outline-offset: 2px; }
+.gbp-rules { width: 100%; text-align: left; font-size: .75rem; font-weight: 500; color: rgb(59 91 219); text-decoration: underline dotted; text-underline-offset: 3px; }
 </style>

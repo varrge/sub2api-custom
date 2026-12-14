@@ -33,10 +33,10 @@ const { t } = useI18n()
 
 const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
-  primary: '#e5b99a',
-  primaryAlpha: '#e5b99a26',
-  grid: isDarkMode.value ? '#374151' : '#f3f4f6',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
+  primary: isDarkMode.value ? '#8da8ff' : '#3b5bdb',
+  primaryAlpha: isDarkMode.value ? '#8da8ff26' : '#3b5bdb20',
+  grid: isDarkMode.value ? '#1e232e' : '#f2f3f6',
+  text: isDarkMode.value ? '#9ba3b4' : '#667085'
 }))
 
 const totalRequests = computed(() => sumNumbers(props.points.map((p) => p.request_count)))

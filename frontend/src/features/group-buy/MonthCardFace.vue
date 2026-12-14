@@ -188,16 +188,16 @@ onMounted(() => {
 onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('change', reset); reduce?.removeEventListener('change', reset) })
 </script>
 <style scoped>
-/* Base Variables & Theme */
+/* Base Variables & Theme — Obsidian Titanium Pass */
 .month-card-stage {
-  --text-main: #fdf2e9;
-  --text-muted: #d4bfae;
-  --brand-copper: #b87333;
-  --brand-gold: #dfa671;
-  --base-dark: #1f110b;
-  --base-light: #3a261c;
-  --track-bg: rgba(15, 8, 5, 0.5);
-  --divider-color: rgba(212, 191, 174, 0.15);
+  --text-main: #f3f5fa;
+  --text-muted: #98a3b8;
+  --brand-copper: #5c7cfa;
+  --brand-gold: #8da8ff;
+  --base-dark: #0d1017;
+  --base-light: #1a202e;
+  --track-bg: rgba(5, 8, 15, 0.55);
+  --divider-color: rgba(255, 255, 255, 0.11);
 
   perspective: 1200px;
   width: 100%;
@@ -216,7 +216,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
   transform-style: preserve-3d;
   transform: rotateX(var(--rotate-x, 0deg)) rotateY(var(--rotate-y, 0deg));
   transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
-  box-shadow: 0 20px 40px rgba(62, 40, 26, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+  box-shadow: 0 24px 48px rgba(8, 10, 16, 0.32), 0 0 0 1px rgba(141, 168, 255, 0.18) inset;
   background-color: var(--base-dark);
   color: var(--text-main);
   overflow: hidden;
@@ -228,7 +228,10 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 .month-card-base {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 10% 0,#9c77604f,transparent 65%),linear-gradient(128deg,#624c3f,#3d3029 50%,#261e1a);
+  background:
+    radial-gradient(ellipse at 14% 0%, rgba(141, 168, 255, 0.22), transparent 62%),
+    radial-gradient(ellipse at 88% 100%, rgba(56, 189, 248, 0.10), transparent 55%),
+    linear-gradient(132deg, #1a1f2c 0%, #0f121a 52%, #151b26 100%);
   z-index: 1;
 }
 
@@ -320,9 +323,9 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 }
 
 .pass-badge.status {
-  background: rgba(184, 115, 51, 0.15);
-  color: var(--brand-gold);
-  border-color: rgba(184, 115, 51, 0.3);
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.30);
 }
 
 .pass-badge.status-frozen {

@@ -44,10 +44,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* 桌面端：Flexbox 布局 */
+/* 桌面端：Flexbox 布局（适配悬浮画布顶栏 56px + main p-7 + 外层 py-2.5） */
 .table-page-layout {
-  @apply flex flex-col gap-6;
-  height: calc(100vh - 64px - 4rem); /* 减去 header + lg:p-8 的上下padding */
+  @apply flex flex-col gap-5;
+  height: calc(100vh - 56px - 3.5rem - 1.25rem);
 }
 
 .layout-section-fixed {
@@ -60,7 +60,10 @@ onUnmounted(() => {
 
 /* 表格滚动容器 - 增强版表体滚动方案 */
 .table-scroll-container {
-  @apply flex flex-col overflow-hidden h-full bg-white dark:bg-dark-800 rounded-2xl border border-gray-200 dark:border-dark-700 shadow-sm;
+  @apply flex flex-col overflow-hidden h-full rounded-2xl border;
+  background: var(--surface-card);
+  border-color: var(--surface-border);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--surface-shadow);
 }
 
 .table-scroll-container :deep(.table-wrapper) {

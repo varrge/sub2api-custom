@@ -549,18 +549,18 @@ const userTrendChartData = computed(() => {
 
   const sortedDates = Array.from(allDates).sort()
   const colors = [
-    '#e5b99a',
+    '#6e8efb',
     '#10b981',
+    '#38bdf8',
+    '#a78bfa',
+    '#2dd4bf',
+    '#818cf8',
+    '#60a5fa',
     '#f59e0b',
-    '#3b82f6',
-    '#8b5cf6',
-    '#ec4899',
-    '#c9976f',
-    '#f97316',
     '#6366f1',
-    '#84cc16',
-    '#7a5a41',
-    '#a855f7'
+    '#34d399',
+    '#64748b',
+    '#c084fc'
   ]
 
   const datasets = Array.from(userGroups.values()).map((group, idx) => ({

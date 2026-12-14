@@ -58,13 +58,13 @@ const props = defineProps<{
 const isDarkMode = useChartDarkMode()
 
 const chartColors = computed(() => ({
-  text: isDarkMode.value ? '#b0b0bb' : '#6b6b75',
-  grid: isDarkMode.value ? '#ffffff0d' : '#1d1d1f0b',
-  input: isDarkMode.value ? '#e5b99a' : '#94682f',
-  output: isDarkMode.value ? '#a5bdb2' : '#637d73',
-  cacheCreation: isDarkMode.value ? '#c6b69a' : '#92805f',
-  cacheRead: isDarkMode.value ? '#a1b6c5' : '#607f96',
-  cacheHitRate: isDarkMode.value ? '#baa6c5' : '#8b709b'
+  text: isDarkMode.value ? '#9ba3b4' : '#667085',
+  grid: isDarkMode.value ? '#ffffff0c' : '#0f172a0b',
+  input: isDarkMode.value ? '#8da8ff' : '#3b5bdb',
+  output: isDarkMode.value ? '#5eead4' : '#0d9488',
+  cacheCreation: isDarkMode.value ? '#a78bfa' : '#6366f1',
+  cacheRead: isDarkMode.value ? '#38bdf8' : '#0284c7',
+  cacheHitRate: isDarkMode.value ? '#94a3b8' : '#64748b'
 }))
 
 const chartData = computed(() => {

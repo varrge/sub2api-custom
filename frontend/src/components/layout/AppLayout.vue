@@ -6,18 +6,20 @@
     <!-- Sidebar -->
     <AppSidebar />
 
-    <!-- Main Content Area -->
+    <!-- Main Content Area (Floating Inset Canvas on lg+) -->
     <div
-      class="relative min-h-screen transition-all duration-300"
+      class="relative min-h-screen transition-all duration-300 lg:py-2.5 lg:pr-2.5"
       :class="[sidebarCollapsed ? 'lg:ml-[72px]' : 'lg:ml-64']"
     >
-      <!-- Header -->
-      <AppHeader />
+      <div class="app-floating-canvas relative z-10 flex min-h-screen flex-col lg:min-h-[calc(100vh-1.25rem)]">
+        <!-- Header -->
+        <AppHeader />
 
-      <!-- Main Content -->
-      <main class="relative z-10 p-4 md:p-6 lg:p-8">
-        <slot />
-      </main>
+        <!-- Main Content -->
+        <main class="relative z-10 flex-1 p-4 md:p-6 lg:p-7">
+          <slot />
+        </main>
+      </div>
     </div>
 
     <!-- Hidden Whale Challenge (Wave 3) -->

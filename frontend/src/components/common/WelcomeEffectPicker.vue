@@ -116,7 +116,7 @@ function select(value: WelcomeEffect) {
 }
 
 .dark .wep-card {
-  border-color: rgba(229, 185, 154, 0.2);
+  border-color: rgba(141, 168, 255, 0.2);
   background: rgba(255, 255, 255, 0.03);
 }
 
@@ -131,12 +131,12 @@ function select(value: WelcomeEffect) {
   font-size: 11px;
   font-weight: 700;
   color: var(--gold-fg);
-  background: rgba(148, 104, 47, 0.1);
+  background: rgba(59, 91, 219, 0.1);
 }
 
 .dark .wep-letter {
   color: var(--gold);
-  background: rgba(229, 185, 154, 0.12);
+  background: rgba(141, 168, 255, 0.12);
 }
 
 .wep-texts {
@@ -167,15 +167,15 @@ function select(value: WelcomeEffect) {
 }
 
 .wep-option-selected .wep-card {
-  border-color: rgba(148, 104, 47, 0.6);
-  background: rgba(229, 185, 154, 0.12);
-  box-shadow: 0 0 0 1px rgba(148, 104, 47, 0.35);
+  border-color: rgba(59, 91, 219, 0.55);
+  background: rgba(59, 91, 219, 0.07);
+  box-shadow: 0 0 0 1px rgba(59, 91, 219, 0.28);
 }
 
 .dark .wep-option-selected .wep-card {
-  border-color: rgba(229, 185, 154, 0.55);
-  background: rgba(229, 185, 154, 0.1);
-  box-shadow: 0 0 0 1px rgba(229, 185, 154, 0.35);
+  border-color: rgba(141, 168, 255, 0.5);
+  background: rgba(141, 168, 255, 0.1);
+  box-shadow: 0 0 0 1px rgba(141, 168, 255, 0.3);
 }
 
 .wep-option-selected .wep-letter {
@@ -184,16 +184,16 @@ function select(value: WelcomeEffect) {
 }
 
 .dark .wep-option-selected .wep-letter {
-  color: #1f2937;
+  color: #090a0f;
   background: var(--gold);
 }
 
 .wep-input:focus-visible + .wep-card {
-  box-shadow: 0 0 0 2px rgba(148, 104, 47, 0.45);
+  box-shadow: 0 0 0 2px rgba(59, 91, 219, 0.45);
 }
 
 .dark .wep-input:focus-visible + .wep-card {
-  box-shadow: 0 0 0 2px rgba(229, 185, 154, 0.5);
+  box-shadow: 0 0 0 2px rgba(141, 168, 255, 0.5);
 }
 
 .wep-input:disabled + .wep-card {

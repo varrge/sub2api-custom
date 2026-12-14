@@ -4,42 +4,64 @@
 
 @layer base {
   * {
-    @apply border-gray-200 dark:border-dark-700;
+    border-color: var(--surface-border);
   }
 
   :root {
-    /* 黑金主题共享变量（AmbientLines / 侧栏选中态等） */
-    --gold: #e5b99a;
-    --gold-fg: #8a5c24;
-    --surface-page: #f5f5f7;
+    /* 曜石微光 (Obsidian & Mist) 全局语义令牌 */
+    --accent-focus: #3b5bdb;
+    --accent-focus-soft: rgba(59, 91, 219, 0.08);
+    --accent-focus-border: rgba(59, 91, 219, 0.20);
+    --gold: #8da8ff;
+    --gold-fg: #3b5bdb;
+    --surface-page: #f2f3f6;
+    --surface-canvas: #ffffff;
     --surface-card: #ffffff;
-    --surface-inset: #f7f7f9;
-    --surface-border: rgba(29, 29, 31, 0.09);
-    --surface-shadow: 0 2px 4px rgba(29, 29, 31, 0.02), 0 12px 32px rgba(29, 29, 31, 0.035);
-    --surface-highlight: rgba(255, 255, 255, 0.8);
-    --primary-text-400: 138 92 36;
-    --primary-text-500: 138 92 36;
-    --primary-text-600: 138 92 36;
-    --primary-text-700: 107 69 32;
-    --bgline: rgba(29, 29, 31, 0.025);
-    --bgline-gold: rgba(148, 104, 47, 0.10);
+    --surface-card-hover: #fafbfc;
+    --surface-inset: #f5f6f9;
+    --surface-header: rgba(255, 255, 255, 0.82);
+    --surface-border: rgba(15, 23, 42, 0.075);
+    --surface-border-strong: rgba(15, 23, 42, 0.14);
+    --surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px rgba(15, 23, 42, 0.035);
+    --canvas-shadow: 0 0 0 1px rgba(15, 23, 42, 0.055), 0 14px 36px rgba(15, 23, 42, 0.045);
+    --surface-highlight: rgba(255, 255, 255, 0.92);
+    --action-primary-bg: #111319;
+    --action-primary-hover: #1f232e;
+    --action-primary-fg: #ffffff;
+    --primary-text-400: 79 110 247;
+    --primary-text-500: 59 91 219;
+    --primary-text-600: 59 91 219;
+    --primary-text-700: 49 75 192;
+    --bgline: rgba(15, 23, 42, 0.018);
+    --bgline-gold: rgba(59, 91, 219, 0.07);
   }
 
   .dark {
-    --gold: #e5b99a;
-    --gold-fg: #e5b99a;
-    --surface-page: #17171b;
-    --surface-card: #27272d;
-    --surface-inset: #202025;
-    --surface-border: rgba(255, 255, 255, 0.10);
-    --surface-shadow: 0 2px 4px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.10);
-    --surface-highlight: rgba(255, 255, 255, 0.035);
-    --primary-text-400: 233 193 161;
-    --primary-text-500: 229 185 154;
-    --primary-text-600: 229 185 154;
-    --primary-text-700: 233 193 161;
-    --bgline: rgba(255, 255, 255, 0.022);
-    --bgline-gold: rgba(229, 185, 154, 0.14);
+    --accent-focus: #8da8ff;
+    --accent-focus-soft: rgba(141, 168, 255, 0.12);
+    --accent-focus-border: rgba(141, 168, 255, 0.25);
+    --gold: #8da8ff;
+    --gold-fg: #8da8ff;
+    --surface-page: #08090c;
+    --surface-canvas: #0e1015;
+    --surface-card: #13161d;
+    --surface-card-hover: #171b24;
+    --surface-inset: #0b0d12;
+    --surface-header: rgba(14, 16, 21, 0.78);
+    --surface-border: rgba(255, 255, 255, 0.075);
+    --surface-border-strong: rgba(255, 255, 255, 0.14);
+    --surface-shadow: 0 4px 20px rgba(0, 0, 0, 0.24);
+    --canvas-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 24px 64px rgba(0, 0, 0, 0.52);
+    --surface-highlight: rgba(255, 255, 255, 0.055);
+    --action-primary-bg: #f3f4f8;
+    --action-primary-hover: #ffffff;
+    --action-primary-fg: #090a0f;
+    --primary-text-400: 141 168 255;
+    --primary-text-500: 141 168 255;
+    --primary-text-600: 155 183 255;
+    --primary-text-700: 195 212 255;
+    --bgline: rgba(255, 255, 255, 0.016);
+    --bgline-gold: rgba(141, 168, 255, 0.09);
   }
 
   html {
@@ -112,33 +134,62 @@
 @layer components {
   .app-canvas {
     background-color: var(--surface-page);
-    background-image: radial-gradient(ellipse at 55% 0%, rgba(229, 185, 154, 0.055), transparent 55%);
+    background-image:
+      radial-gradient(ellipse 75% 42% at 50% -8%, rgba(130, 155, 255, 0.095), transparent 68%),
+      radial-gradient(ellipse 45% 35% at 88% 10%, rgba(56, 189, 248, 0.045), transparent 60%);
+  }
+
+  .app-floating-canvas {
+    background-color: var(--surface-canvas);
+  }
+
+  @media (min-width: 1024px) {
+    .app-floating-canvas {
+      border-radius: 18px;
+      border: 1px solid var(--surface-border);
+      box-shadow: inset 0 1px 0 var(--surface-highlight), var(--canvas-shadow);
+    }
   }
 
   /* ============ 按钮样式 ============ */
   .btn {
     @apply inline-flex items-center justify-center gap-2;
     @apply rounded-xl px-4 py-2.5 text-sm font-medium;
-    @apply transition-all duration-200 ease-out;
-    @apply focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:ring-offset-2;
+    @apply transition-all duration-150 ease-out;
+    @apply focus:outline-none focus:ring-2 focus:ring-primary-500/40 focus:ring-offset-1;
     @apply disabled:transform-none disabled:cursor-not-allowed disabled:opacity-50;
-    @apply active:scale-[0.98];
+    @apply active:scale-[0.985];
   }
 
   .btn-primary {
-    @apply bg-gradient-to-b from-primary-300 to-primary-500;
-    @apply text-on-primary font-semibold shadow-md shadow-primary-500/20;
-    @apply border border-white/20;
-    @apply hover:brightness-105 hover:shadow-lg hover:shadow-primary-500/25;
-    @apply dark:shadow-primary-500/15;
+    @apply font-medium;
+    background-color: var(--action-primary-bg);
+    color: var(--action-primary-fg);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 1px 2px rgba(9, 10, 15, 0.14),
+      0 4px 12px rgba(9, 10, 15, 0.06);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--action-primary-hover);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 2px 6px rgba(9, 10, 15, 0.18),
+      0 8px 20px rgba(9, 10, 15, 0.08);
   }
 
   .btn-secondary {
-    @apply bg-white dark:bg-dark-800;
+    background-color: var(--surface-card);
+    border: 1px solid var(--surface-border);
+    box-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 2px rgba(15, 23, 42, 0.03);
     @apply text-gray-700 dark:text-gray-200;
-    @apply border border-gray-200 dark:border-dark-600;
-    @apply shadow-sm hover:bg-gray-50 dark:hover:bg-dark-700;
-    @apply hover:border-gray-300 dark:hover:border-dark-500;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-card-hover);
+    border-color: var(--surface-border-strong);
   }
 
   .btn-ghost {
@@ -212,14 +263,18 @@
 
   /* ============ 输入框样式 ============ */
   .input {
-    @apply w-full rounded-xl px-4 py-2.5 text-sm;
-    @apply bg-white dark:bg-dark-800;
-    @apply border border-gray-200 dark:border-dark-600;
+    @apply w-full rounded-xl px-3.5 py-2.5 text-sm;
+    background-color: var(--surface-inset);
+    border: 1px solid var(--surface-border);
     @apply text-gray-900 dark:text-gray-100;
     @apply placeholder:text-gray-400 dark:placeholder:text-dark-400;
-    @apply transition-all duration-200;
-    @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30;
-    @apply disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-dark-900;
+    @apply transition-all duration-150;
+    @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20;
+    @apply disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .input:focus {
+    background-color: var(--surface-card);
   }
 
   .dark .input[type='date'],
@@ -282,7 +337,11 @@
 
   .card-hover {
     @apply hover:-translate-y-0.5 hover:shadow-card-hover;
-    @apply hover:border-gray-200 dark:hover:border-dark-600;
+  }
+
+  .card-hover:hover {
+    border-color: var(--surface-border-strong);
+    background: var(--surface-card-hover);
   }
 
   .card-glass {
@@ -606,48 +665,55 @@
     @apply border-l-primary-500;
   }
 
-  /* ============ 侧边栏 ============ */
+  /* ============ 侧边栏（悬浮画布式：桌面端融入底层，移动端磨砂抽屉） ============ */
   .sidebar {
     @apply fixed inset-y-0 left-0 z-40;
-    @apply w-64 bg-white/85 dark:bg-dark-900/95;
-    @apply backdrop-blur-xl;
-    @apply border-r border-gray-200 dark:border-dark-700;
+    @apply w-64 bg-white/95 dark:bg-dark-900/95;
+    @apply backdrop-blur-2xl;
+    @apply border-r border-gray-200/80 dark:border-dark-700/80;
+    @apply lg:border-r-0 lg:bg-transparent lg:dark:bg-transparent lg:backdrop-blur-none;
     @apply flex flex-col;
     @apply transition-transform duration-300;
     transition-property: width, transform;
   }
 
   .sidebar-header {
-    @apply h-16 px-6;
+    @apply h-16 px-5;
     @apply flex items-center gap-3;
-    @apply border-b border-gray-200/80 dark:border-dark-700;
+    @apply border-b border-gray-200/70 dark:border-dark-700/70 lg:border-b-0;
     transition:
       padding 0.2s ease,
       gap 0.2s ease;
   }
 
   .sidebar-nav {
-    @apply flex-1 overflow-y-auto px-3 py-4;
+    @apply flex-1 overflow-y-auto px-3 py-2;
   }
 
   .sidebar-link {
-    @apply flex items-center gap-3 rounded-lg py-2.5;
+    @apply flex items-center gap-3 rounded-xl py-2;
     @apply overflow-hidden;
     @apply text-sm font-medium;
-    @apply text-accent-600 dark:text-dark-200;
-    @apply transition-all duration-200;
-    @apply hover:bg-black/[0.035] dark:hover:bg-white/[0.03];
+    @apply text-accent-600 dark:text-dark-300;
+    @apply transition-all duration-150;
+    @apply hover:bg-black/[0.04] dark:hover:bg-white/[0.045];
     @apply hover:text-accent-900 dark:hover:text-white;
-    padding-left: 1.0625rem;
-    padding-right: 0.875rem;
+    padding-left: 0.9375rem;
+    padding-right: 0.8125rem;
   }
 
   .sidebar-link-active {
-    @apply bg-primary-50 dark:bg-primary-500/[0.09];
-    @apply text-primary-700 dark:text-primary-400;
-    @apply hover:bg-primary-50 dark:hover:bg-primary-500/[0.09];
-    @apply border border-primary-200/70 dark:border-primary-500/15;
-    box-shadow: inset 2px 0 0 var(--gold, #e5b99a);
+    @apply bg-white dark:bg-white/[0.075];
+    @apply text-accent-900 dark:text-white;
+    @apply hover:bg-white dark:hover:bg-white/[0.085];
+    border: 1px solid var(--surface-border);
+    box-shadow:
+      inset 0 1px 0 var(--surface-highlight),
+      0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .sidebar-link-active svg {
+    color: var(--accent-focus);
   }
 
   .sidebar-section {

@@ -11,7 +11,7 @@
       <!-- Custom Logo or Default Logo -->
       <router-link
         :to="homePath"
-        class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shadow-glow transition-opacity hover:opacity-80"
+        class="sidebar-logo flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-white/80 ring-1 ring-black/[0.07] shadow-sm transition-opacity hover:opacity-85 dark:bg-white/[0.05] dark:ring-white/[0.1]"
         @click="handleMenuItemClick(homePath)"
       >
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
@@ -19,7 +19,7 @@
       <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
         <router-link
           :to="homePath"
-          class="sidebar-brand-title text-lg font-bold text-gray-900 transition-colors hover:text-primary-600 dark:text-white dark:hover:text-primary-400"
+          class="sidebar-brand-title text-base font-semibold tracking-tight text-gray-900 transition-colors hover:text-primary-600 dark:text-white dark:hover:text-primary-400"
           @click="handleMenuItemClick(homePath)"
         >
           {{ siteName }}
@@ -114,7 +114,7 @@
     </nav>
 
     <!-- Bottom Section -->
-    <div v-if="user" class="mt-auto border-t border-gray-100 p-3 dark:border-dark-800">
+    <div v-if="user" class="mt-auto border-t border-black/[0.05] p-3 dark:border-white/[0.06]">
       <div ref="accountMenuRef" class="relative">
         <transition name="account-menu">
           <div
@@ -196,14 +196,14 @@
         <button
           ref="accountTriggerRef"
           type="button"
-          class="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-dark-800"
+          class="flex w-full items-center gap-3 rounded-xl p-2 text-left transition-colors hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:bg-white/[0.045]"
           :aria-expanded="accountMenuOpen"
           aria-controls="sidebar-account-menu"
           :aria-label="t('common.userMenu')"
           data-testid="sidebar-account-trigger"
           @click="toggleAccountMenu"
         >
-          <div class="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-primary-500 to-primary-600 text-sm font-medium text-on-primary shadow-sm">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent-900 text-xs font-semibold text-white ring-1 ring-black/5 dark:bg-white/[0.09] dark:text-white dark:ring-white/10">
             <img
               v-if="avatarUrl"
               :src="avatarUrl"
@@ -1136,8 +1136,8 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-logo {
-  flex: 0 0 2.25rem;
-  min-width: 2.25rem;
+  flex: 0 0 2rem;
+  min-width: 2rem;
 }
 
 .sidebar-header-collapsed {

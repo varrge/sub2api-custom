@@ -93,9 +93,9 @@ const stats = ref<DashboardStats | null>(null)
 
 function methodColor(type: string): string {
   const c: Record<string, string> = {
-    alipay: 'bg-[#c9976f]', wxpay: 'bg-[#839b93]',
-    alipay_direct: 'bg-[#d7bca4]', wxpay_direct: 'bg-[#a1b7ba]',
-    stripe: 'bg-[#8c91ac]',
+    alipay: 'bg-[#4f6ef7]', wxpay: 'bg-[#10b981]',
+    alipay_direct: 'bg-[#8da8ff]', wxpay_direct: 'bg-[#5eead4]',
+    stripe: 'bg-[#818cf8]',
   }
   return c[type] || 'bg-gray-400'
 }

@@ -143,10 +143,9 @@ watch(() => props.readingId, id => { if (!id) pending.value = null }, { flush: '
 
 <style scoped>
 .gb-rules-link {
-  color: #8a5c24;
+  color: var(--accent-focus);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.dark .gb-rules-link { color: #e5b99a; }
-.gb-rules-link:focus-visible { outline: 2px solid #c9976f; outline-offset: 2px; }
+.gb-rules-link:focus-visible { outline: 2px solid var(--accent-focus); outline-offset: 2px; }
 </style>

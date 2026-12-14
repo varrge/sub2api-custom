@@ -24,7 +24,7 @@
 
       <!-- Grid Pattern -->
       <div
-        class="absolute inset-0 bg-[linear-gradient(rgba(229,185,154,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(229,185,154,0.045)_1px,transparent_1px)] bg-[size:64px_64px]"
+        class="absolute inset-0 bg-[linear-gradient(rgba(141,168,255,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(141,168,255,0.045)_1px,transparent_1px)] bg-[size:56px_56px]"
       ></div>
 
       <!-- Ambient Lines -->

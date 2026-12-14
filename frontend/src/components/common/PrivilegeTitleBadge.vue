@@ -20,15 +20,15 @@ const title = useUserPrivilegeTitle()
 
 <style scoped>
 span[data-testid='user-privilege-title'] {
-  border-color: rgba(148, 104, 47, 0.35);
-  background: rgba(255, 252, 247, 0.92);
-  color: #6b4a1d;
-  box-shadow: 0 2px 8px rgba(148, 104, 47, 0.12);
+  border-color: rgba(59, 91, 219, 0.22);
+  background: rgba(59, 91, 219, 0.07);
+  color: #3b5bdb;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
 }
 
 .dark span[data-testid='user-privilege-title'] {
-  border-color: rgba(229, 185, 154, 0.3);
-  background: rgba(30, 24, 18, 0.88);
-  color: #e5b99a;
+  border-color: rgba(141, 168, 255, 0.25);
+  background: rgba(141, 168, 255, 0.11);
+  color: #8da8ff;
 }
 </style>

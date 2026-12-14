@@ -123,7 +123,7 @@ const ACCENT: Record<Platform, string> = {
   ollama_cloud: '#78716c', // stone-500
   composite: '#06b6d4', // cyan-500
 }
-const ACCENT_DEFAULT = '#c9976f' // primary-600 (gold)
+const ACCENT_DEFAULT = '#4f6ef7' // primary-500 (Obsidian ice-indigo)
 
 // ── Accent bar (gradient) ───────────────────────────────────────────
 const ACCENT_BAR: Record<Platform, string> = {

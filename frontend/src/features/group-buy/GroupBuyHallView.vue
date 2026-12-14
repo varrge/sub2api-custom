@@ -33,11 +33,10 @@
 
       <!-- Decoupled Group Filter Pills & Exact Team Code Lookup -->
       <div class="gb-panel flex flex-col justify-between gap-3 p-3 sm:flex-row sm:items-center sm:p-4">
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="tablist" :aria-label="t('groupBuy.group')">
+        <div class="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0" role="group" :aria-label="t('groupBuy.group')">
           <button
             type="button"
-            role="tab"
-            :aria-selected="groupId === 0 && !detail"
+            :aria-pressed="groupId === 0 && !detail"
             class="gb-tab shrink-0 whitespace-nowrap !px-3 !py-1.5 !text-xs"
             :class="{ 'gb-tab-active': groupId === 0 && !detail }"
             @click="selectGroup(0)"
@@ -48,8 +47,7 @@
             v-for="group in groups"
             :key="group.id"
             type="button"
-            role="tab"
-            :aria-selected="groupId === group.id && !detail"
+            :aria-pressed="groupId === group.id && !detail"
             class="gb-tab shrink-0 whitespace-nowrap !px-3 !py-1.5 !text-xs"
             :class="{ 'gb-tab-active': groupId === group.id && !detail }"
             @click="selectGroup(group.id)"
@@ -188,9 +186,12 @@ async function loadAnnouncement() {
   }
 }
 
+let productRequest = 0
 async function loadProductsForGroups() {
+  const request = ++productRequest
   try {
-    catalogProducts.value = await groupBuyAPI.products()
+    const products = await groupBuyAPI.products()
+    if (request === productRequest) catalogProducts.value = products
   } catch {
     // Optional enrichment for group filter tabs.
   }

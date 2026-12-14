@@ -1,8 +1,8 @@
 <template>
-  <header class="app-header glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
-    <div class="header-inner relative flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
+  <header class="app-header sticky top-0 z-30 border-b backdrop-blur-xl lg:top-2.5 lg:rounded-t-[17px]" style="background: var(--surface-header); border-color: var(--surface-border);">
+    <div class="header-inner relative flex h-14 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
-      <div class="header-leading flex min-w-0 shrink-0 items-center gap-2 sm:gap-4">
+      <div class="header-leading flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
         <button
           @click="toggleMobileSidebar"
           class="btn-ghost btn-icon lg:hidden"
@@ -12,7 +12,7 @@
         </button>
 
         <div class="hidden min-w-0 max-w-[30vw] lg:block">
-          <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white">
+          <h1 class="truncate text-sm font-semibold tracking-tight text-gray-900 dark:text-white">
             {{ pageTitle }}
           </h1>
           <p v-if="pageDescription" class="truncate text-xs text-gray-500 dark:text-dark-400">
@@ -27,7 +27,7 @@
         :aria-label="t('topQuickMenu.label')"
         data-testid="top-quick-menu"
       >
-        <div class="quick-menu-pill inline-flex max-w-full items-center overflow-hidden rounded-full border border-gray-200/80 bg-gray-50/90 p-1 shadow-sm dark:border-dark-700 dark:bg-dark-800/80">
+        <div class="quick-menu-pill inline-flex max-w-full items-center overflow-hidden rounded-full border p-0.5" style="background: var(--surface-inset); border-color: var(--surface-border);">
           <router-link
             :to="dashboardPath"
             class="quick-menu-link shrink-0"
@@ -108,7 +108,7 @@
 
         <SharedCreditMini v-if="user" :key="user.id" :user-id="user.id" class="header-shared-credit shrink-0" />
 
-        <div class="header-utilities flex min-w-0 items-center gap-1 rounded-2xl border border-gray-200/70 bg-white/70 p-0.5 shadow-sm shadow-slate-900/5 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.06] dark:shadow-black/20 sm:gap-1.5">
+        <div class="header-utilities flex min-w-0 items-center gap-0.5 rounded-xl border p-0.5 sm:gap-1" style="background: var(--surface-inset); border-color: var(--surface-border);">
           <!-- Language Switcher -->
           <LocaleSwitcher class="header-locale" />
 
@@ -128,7 +128,7 @@
             data-testid="header-theme-toggle"
             @click="toggleTheme"
           >
-            <Icon :name="isDark ? 'sun' : 'moon'" size="md" :class="isDark ? 'text-amber-500' : ''" />
+            <Icon :name="isDark ? 'sun' : 'moon'" size="md" :class="isDark ? 'text-primary-400' : 'text-gray-600'" />
           </button>
 
           <VotingPopover v-if="user && votingEnabled" :key="user.id" />
@@ -391,17 +391,19 @@ function openPurchase() {
 }
 
 .quick-menu-link-active {
-  background: var(--gold);
-  color: #0b0a09;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  background: var(--surface-card);
+  @apply text-gray-900 dark:text-white;
+  border: 1px solid var(--surface-border-strong);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), 0 1px 2px rgb(0 0 0 / 0.06);
 }
 
 .quick-menu-link-idle {
   @apply text-gray-600 dark:text-dark-400;
+  border: 1px solid transparent;
 }
 
 .quick-menu-link-idle:hover {
-  @apply bg-gray-200/75 text-gray-900 dark:bg-dark-700/80 dark:text-white;
+  @apply bg-black/[0.035] text-gray-900 dark:bg-white/[0.05] dark:text-white;
 }
 
 .quick-menu-dashboard-label,

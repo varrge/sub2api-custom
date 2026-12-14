@@ -182,6 +182,7 @@ export function useOnboardingTour(options: OnboardingOptions) {
 
           // 1.5 交互式步骤提示
           const currentStep = steps[state.activeIndex ?? 0]
+          popover.wrapper.classList.toggle('tour-centered', !currentStep?.element)
 
           if (currentStep && isInteractiveStep(currentStep) && popover.description) {
             const hintClass = 'driver-popover-description-hint'

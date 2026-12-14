@@ -163,7 +163,7 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: #6b4a1d;
+  color: #3b5bdb;
 }
 
 .dark .pw-text {
@@ -173,11 +173,11 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
 .pw-sub {
   flex-shrink: 0;
   font-size: 12px;
-  color: #a3855a;
+  color: #667085;
 }
 
 .dark .pw-sub {
-  color: rgba(229, 185, 154, 0.6);
+  color: rgba(141, 168, 255, 0.6);
 }
 
 .pw-close {
@@ -207,21 +207,21 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
 
 .pw-close:hover {
   opacity: 1;
-  background-color: rgba(148, 104, 47, 0.12);
+  background-color: rgba(59, 91, 219, 0.12);
 }
 
 .pw-close:focus-visible {
   outline: none;
   opacity: 1;
-  box-shadow: 0 0 0 2px rgba(148, 104, 47, 0.45);
+  box-shadow: 0 0 0 2px rgba(59, 91, 219, 0.45);
 }
 
 .dark .pw-close:hover {
-  background-color: rgba(229, 185, 154, 0.14);
+  background-color: rgba(141, 168, 255, 0.14);
 }
 
 .dark .pw-close:focus-visible {
-  box-shadow: 0 0 0 2px rgba(229, 185, 154, 0.5);
+  box-shadow: 0 0 0 2px rgba(141, 168, 255, 0.5);
 }
 
 /* ===== A · 暖金胶囊 ===== */
@@ -234,26 +234,26 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   max-width: 100%;
   padding: 0.375rem 0.625rem 0.375rem 0.875rem;
   border-radius: 9999px;
-  border: 1px solid rgba(148, 104, 47, 0.35);
-  background: rgba(255, 252, 247, 0.92);
-  box-shadow: 0 4px 16px rgba(148, 104, 47, 0.14);
+  border: 1px solid rgba(59, 91, 219, 0.35);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 16px rgba(59, 91, 219, 0.14);
   backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 
 .dark .pw-capsule {
-  border-color: rgba(229, 185, 154, 0.3);
-  background: rgba(30, 24, 18, 0.88);
+  border-color: rgba(141, 168, 255, 0.3);
+  background: rgba(19, 22, 29, 0.9);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
 .pw-capsule .pw-sub {
   padding-left: 0.5rem;
-  border-left: 1px solid rgba(148, 104, 47, 0.25);
+  border-left: 1px solid rgba(59, 91, 219, 0.25);
 }
 
 .dark .pw-capsule .pw-sub {
-  border-left-color: rgba(229, 185, 154, 0.25);
+  border-left-color: rgba(141, 168, 255, 0.25);
 }
 
 /* 一次性金色高光（仅入场播放一次，结束后保持透明） */
@@ -273,7 +273,7 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
 @keyframes pw-sheen {
   0% {
     opacity: 0;
-    background: linear-gradient(105deg, transparent 30%, rgba(229, 185, 154, 0.35) 50%, transparent 70%);
+    background: linear-gradient(105deg, transparent 30%, rgba(141, 168, 255, 0.35) 50%, transparent 70%);
     transform: translateX(-30%);
   }
   25% {
@@ -281,7 +281,7 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   }
   100% {
     opacity: 0;
-    background: linear-gradient(105deg, transparent 30%, rgba(229, 185, 154, 0.35) 50%, transparent 70%);
+    background: linear-gradient(105deg, transparent 30%, rgba(141, 168, 255, 0.35) 50%, transparent 70%);
     transform: translateX(30%);
   }
 }
@@ -302,17 +302,17 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   max-width: min(20rem, 100%);
   padding: 0.625rem 0.625rem 0.625rem 0.875rem;
   border-radius: 0.875rem;
-  border: 1px solid rgba(148, 104, 47, 0.3);
-  background: rgba(255, 252, 247, 0.94);
+  border: 1px solid rgba(59, 91, 219, 0.3);
+  background: rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 10px 30px rgba(148, 104, 47, 0.18),
-    0 2px 6px rgba(148, 104, 47, 0.1);
+    0 10px 30px rgba(59, 91, 219, 0.18),
+    0 2px 6px rgba(59, 91, 219, 0.1);
   backdrop-filter: blur(10px);
 }
 
 .dark .pw-card {
-  border-color: rgba(229, 185, 154, 0.28);
-  background: rgba(30, 24, 18, 0.9);
+  border-color: rgba(141, 168, 255, 0.28);
+  background: rgba(19, 22, 29, 0.92);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
 }
 
@@ -323,7 +323,7 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   left: 0;
   width: 3px;
   border-radius: 9999px;
-  background: linear-gradient(180deg, var(--gold), rgba(148, 104, 47, 0.4));
+  background: linear-gradient(180deg, var(--gold), rgba(59, 91, 219, 0.4));
 }
 
 .pw-card-mark {
@@ -371,14 +371,14 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   width: 4.5rem;
   height: 4.5rem;
   border-radius: 9999px;
-  border: 2px solid rgba(229, 185, 154, 0.7);
+  border: 2px solid rgba(141, 168, 255, 0.7);
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0;
 }
 
 .dark .pw-halo {
-  border-color: rgba(229, 185, 154, 0.55);
+  border-color: rgba(141, 168, 255, 0.55);
 }
 
 .pw-stage-entering .pw-halo,
@@ -405,21 +405,21 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   max-width: 100%;
   padding: 0.5rem 0.625rem 0.5rem 0.75rem;
   border-radius: 0.875rem;
-  border: 1px solid rgba(148, 104, 47, 0.4);
-  background: linear-gradient(160deg, rgba(255, 252, 247, 0.96), rgba(250, 240, 224, 0.92));
+  border: 1px solid rgba(59, 91, 219, 0.4);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(240, 244, 255, 0.94));
   box-shadow:
-    0 6px 20px rgba(148, 104, 47, 0.2),
+    0 6px 20px rgba(59, 91, 219, 0.2),
     inset 0 1px 0 rgba(255, 255, 255, 0.7);
   backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 
 .dark .pw-badge {
-  border-color: rgba(229, 185, 154, 0.35);
-  background: linear-gradient(160deg, rgba(38, 30, 22, 0.94), rgba(26, 21, 16, 0.92));
+  border-color: rgba(141, 168, 255, 0.35);
+  background: linear-gradient(160deg, rgba(23, 27, 36, 0.95), rgba(14, 16, 21, 0.94));
   box-shadow:
     0 6px 20px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(229, 185, 154, 0.12);
+    inset 0 1px 0 rgba(141, 168, 255, 0.12);
 }
 
 .pw-stage-entering .pw-badge,
@@ -479,16 +479,16 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   max-width: 100%;
   padding: 0.625rem 2rem;
   border-radius: 0.75rem;
-  border: 1px solid rgba(148, 104, 47, 0.32);
-  background: linear-gradient(90deg, rgba(255, 252, 247, 0.9), rgba(250, 238, 218, 0.94), rgba(255, 252, 247, 0.9));
-  box-shadow: 0 6px 20px rgba(148, 104, 47, 0.16);
+  border: 1px solid rgba(59, 91, 219, 0.32);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.92), rgba(240, 244, 255, 0.96), rgba(255, 255, 255, 0.92));
+  box-shadow: 0 6px 20px rgba(59, 91, 219, 0.16);
   backdrop-filter: blur(8px);
   white-space: nowrap;
 }
 
 .dark .pw-banner {
-  border-color: rgba(229, 185, 154, 0.28);
-  background: linear-gradient(90deg, rgba(28, 23, 17, 0.9), rgba(40, 31, 22, 0.94), rgba(28, 23, 17, 0.9));
+  border-color: rgba(141, 168, 255, 0.28);
+  background: linear-gradient(90deg, rgba(14, 16, 21, 0.92), rgba(23, 27, 36, 0.96), rgba(14, 16, 21, 0.92));
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
@@ -556,7 +556,7 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
 @keyframes pw-ribbon-sheen-dark {
   0% {
     opacity: 0;
-    background: linear-gradient(100deg, transparent 35%, rgba(229, 185, 154, 0.4) 50%, transparent 65%);
+    background: linear-gradient(100deg, transparent 35%, rgba(141, 168, 255, 0.4) 50%, transparent 65%);
     transform: translateX(-60%);
   }
   20% {
@@ -564,18 +564,18 @@ const activeEffect = computed(() => normalizeWelcomeEffect(props.effect))
   }
   100% {
     opacity: 0;
-    background: linear-gradient(100deg, transparent 35%, rgba(229, 185, 154, 0.4) 50%, transparent 65%);
+    background: linear-gradient(100deg, transparent 35%, rgba(141, 168, 255, 0.4) 50%, transparent 65%);
     transform: translateX(60%);
   }
 }
 
 .pw-banner .pw-sub {
   padding-left: 0.625rem;
-  border-left: 1px solid rgba(148, 104, 47, 0.25);
+  border-left: 1px solid rgba(59, 91, 219, 0.25);
 }
 
 .dark .pw-banner .pw-sub {
-  border-left-color: rgba(229, 185, 154, 0.25);
+  border-left-color: rgba(141, 168, 255, 0.25);
 }
 
 /* ===== 阶段状态 ===== */

@@ -32,7 +32,7 @@
       <!-- Title and description -->
       <div class="mt-3">
         <h3
-          class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-on-primary break-words"
+          class="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white break-words"
           :title="product.name"
         >
           {{ product.name }}
@@ -48,7 +48,7 @@
 
       <!-- Pricing headline -->
       <div class="mt-4 flex flex-wrap items-baseline gap-1">
-        <span class="min-w-0 text-3xl font-extrabold tracking-tight text-slate-900 [overflow-wrap:anywhere] dark:text-on-primary">
+        <span class="min-w-0 text-3xl font-extrabold tracking-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
           {{ cny(product.price_cny) }}
         </span>
         <span class="text-xs font-medium text-slate-500 dark:text-dark-400">
@@ -130,7 +130,7 @@
               </span>
               <span
                 v-if="isHighestTier(tier)"
-                class="rounded bg-primary-600 px-1.5 py-0.5 text-[10px] font-semibold text-on-primary dark:bg-primary-500 dark:text-dark-900"
+                class="rounded bg-primary-600 px-1.5 py-0.5 text-[10px] font-semibold text-on-primary dark:bg-primary-500 dark:text-white"
               >
                 {{ t('groupBuy.maxTierBadge') }}
               </span>

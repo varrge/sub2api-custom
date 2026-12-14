@@ -48,7 +48,7 @@ describe('shared month card appearance',()=>{
     try{
       const w=mount(MonthCardFace,{props})
       await w.get('.month-card-stage').trigger('pointermove',{pointerType:'mouse',clientX:1,clientY:1})
-      await new Promise(requestAnimationFrame)
+      await new Promise(resolve => requestAnimationFrame(resolve))
       expect(w.get<HTMLElement>('[data-testid="month-card-face"]').element.style.transform).toBe('')
     }finally{window.matchMedia=original}
   })
@@ -58,6 +58,14 @@ describe('shared month card appearance',()=>{
     expect(weekly.element.style.width).toBe('0%')
     expect(weekly.classes()).toContain('is-low')
     expect(total.element.style.width).toBe('75%')
+  })
+  it('shows remaining quota and flags a low or exhausted allowance without a negative bar',()=>{
+    const w=mount(MonthCardFace,{props:{...props,card:{...card,weekly_used_usd:170,total_used_usd:594}}})
+    const bars=w.findAll<HTMLElement>('.progress-fill')
+    expect(bars.map(bar=>bar.element.style.width)).toEqual(['0%', '10%'])
+    expect(bars.every(bar=>bar.classes().includes('is-low'))).toBe(true)
+    expect(w.text()).toContain('groupBuy.weeklyRemainingLabel:$0.00')
+    expect(w.text()).toContain('groupBuy.totalRemainingLabel:$66.00')
   })
   it('keeps usable amount, both quota limits and the next reset inside the card',()=>{
     const w=mount(MonthCardFace,{props})

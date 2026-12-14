@@ -9,33 +9,29 @@
   min-width: 0;
   overflow-wrap: anywhere;
   border-radius: 1rem;
-  background: rgb(255 255 255 / 0.72);
-  border: 1px solid rgb(138 92 36 / 0.12);
-  box-shadow:
-    0 1px 2px rgb(2 6 23 / 0.04),
-    0 8px 24px rgb(2 6 23 / 0.06);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--surface-shadow);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
 .dark .gb-panel {
   background: var(--surface-card);
-  border-color: rgb(161 161 170 / 0.14);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 8px 24px rgb(0 0 0 / 0.35);
+  border-color: var(--surface-border);
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--surface-shadow);
 }
 .gb-panel-hover:hover {
-  border-color: rgb(201 151 111 / 0.35);
+  border-color: var(--surface-border-strong);
   box-shadow:
-    0 2px 4px rgb(2 6 23 / 0.05),
-    0 12px 32px rgb(138 92 36 / 0.12);
+    0 2px 4px rgb(15 23 42 / 0.04),
+    0 12px 32px rgb(15 23 42 / 0.07);
 }
 .dark .gb-panel-hover:hover {
-  border-color: rgb(229 185 154 / 0.3);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+  border-color: var(--surface-border-strong);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.42);
 }
 
 /* backdrop-filter 不可用时退回实色底，保证可读性 */
@@ -51,12 +47,12 @@
 /* 面板内的次级嵌套区域：不做玻璃，避免重复嵌套卡 */
 .gb-strip {
   border-radius: 0.75rem;
-  background: rgb(250 244 237 / 0.8);
-  border: 1px solid rgb(242 215 192 / 0.5);
+  background: var(--surface-inset);
+  border: 1px solid var(--surface-border);
 }
 .dark .gb-strip {
-  background: rgb(61 40 18 / 0.35);
-  border-color: rgb(107 69 32 / 0.6);
+  background: var(--surface-inset);
+  border-color: var(--surface-border);
 }
 .gb-strip-sky {
   background: rgb(240 249 255 / 0.8);
@@ -117,12 +113,12 @@
   white-space: nowrap;
 }
 .gb-pill-teal {
-  background: rgb(247 230 216 / 0.7);
-  color: rgb(138 92 36);
+  background: rgb(59 91 219 / 0.08);
+  color: rgb(59 91 219);
 }
 .dark .gb-pill-teal {
-  background: rgb(107 69 32 / 0.5);
-  color: rgb(238 201 168);
+  background: rgb(141 168 255 / 0.14);
+  color: rgb(155 183 255);
 }
 .gb-pill-sky {
   background: rgb(224 242 254 / 0.7);
@@ -149,15 +145,15 @@
   padding: 0.25rem 0.625rem;
   font-size: 0.75rem;
   line-height: 1.25;
-  background: rgb(250 244 237 / 0.8);
-  border: 1px solid rgb(242 215 192 / 0.4);
-  color: rgb(138 92 36);
+  background: rgb(59 91 219 / 0.07);
+  border: 1px solid rgb(59 91 219 / 0.18);
+  color: rgb(59 91 219);
   white-space: nowrap;
 }
 .dark .gb-chip {
-  background: rgb(61 40 18 / 0.4);
-  border-color: rgb(107 69 32 / 0.5);
-  color: rgb(238 201 168);
+  background: rgb(141 168 255 / 0.11);
+  border-color: rgb(141 168 255 / 0.24);
+  color: rgb(155 183 255);
 }
 
 /* 队伍码 / 卡号 */
@@ -187,12 +183,12 @@ button.gb-code {
     border-color 0.15s ease;
 }
 button.gb-code:hover {
-  color: rgb(138 92 36);
-  border-color: rgb(242 215 192 / 0.8);
+  color: rgb(59 91 219);
+  border-color: rgb(59 91 219 / 0.35);
 }
 .dark button.gb-code:hover {
-  color: rgb(229 185 154);
-  border-color: rgb(107 69 32);
+  color: rgb(141 168 255);
+  border-color: rgb(141 168 255 / 0.4);
 }
 
 /* ============ 进度条 ============ */
@@ -200,15 +196,15 @@ button.gb-code:hover {
   height: 0.375rem;
   border-radius: 9999px;
   overflow: hidden;
-  background: rgb(229 229 233 / 0.7);
+  background: rgb(228 231 236 / 0.8);
 }
 .dark .gb-progress {
-  background: rgb(46 46 53 / 0.5);
+  background: rgb(30 35 46 / 0.8);
 }
 .gb-progress-fill {
   height: 100%;
   border-radius: 9999px;
-  background: linear-gradient(90deg, #c9976f 0%, #e5b99a 100%);
+  background: linear-gradient(90deg, #4f6ef7 0%, #8da8ff 100%);
   transition: width 0.4s ease;
 }
 .gb-progress-fill-warn {
@@ -244,13 +240,13 @@ button.gb-code:hover {
   color: rgb(161 161 170);
 }
 .gb-tab:hover {
-  color: rgb(138 92 36);
+  color: rgb(15 23 42);
 }
 .dark .gb-tab:hover {
-  color: rgb(238 201 168);
+  color: rgb(243 244 246);
 }
 .gb-tab:focus-visible {
-  outline: 2px solid rgb(201 151 111 / 0.6);
+  outline: 2px solid rgb(79 110 247 / 0.5);
   outline-offset: 2px;
 }
 .gb-tab-active {
@@ -293,54 +289,54 @@ button.gb-code:hover {
   transition: background 0.15s ease;
 }
 .gb-table tbody tr:hover {
-  background: rgb(250 244 237 / 0.5);
+  background: rgb(245 246 249 / 0.7);
 }
 .dark .gb-table tbody tr:hover {
-  background: rgb(201 151 111 / 0.05);
+  background: rgb(255 255 255 / 0.03);
 }
 
 /* ============ 可拖拽排序行 ============ */
 .gb-sort-row {
   border-radius: 0.75rem;
-  border: 1px solid rgb(229 229 233 / 0.7);
-  background: rgb(255 255 255 / 0.6);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-card);
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
 }
 .dark .gb-sort-row {
   border-color: var(--surface-border);
-  background: rgb(18 18 21 / 0.5);
+  background: var(--surface-inset);
 }
 .gb-sort-row[draggable='true'] {
   cursor: grab;
 }
 .gb-sort-row[draggable='true']:hover {
-  border-color: rgb(242 215 192 / 0.8);
+  border-color: var(--surface-border-strong);
 }
 .dark .gb-sort-row[draggable='true']:hover {
-  border-color: rgb(107 69 32 / 0.8);
+  border-color: var(--surface-border-strong);
 }
 
 /* ============ 优惠码入口（“有优惠码？”小字） ============ */
 .gb-coupon-toggle {
   font-size: 0.8125rem;
-  color: rgb(110 110 118);
+  color: rgb(102 112 133);
   text-decoration: underline dotted;
   text-underline-offset: 4px;
   transition: color 0.15s ease;
 }
 .dark .gb-coupon-toggle {
-  color: rgb(161 161 170);
+  color: rgb(156 163 175);
 }
 .gb-coupon-toggle:hover:not(:disabled) {
-  color: rgb(138 92 36);
+  color: rgb(59 91 219);
 }
 .dark .gb-coupon-toggle:hover:not(:disabled) {
-  color: rgb(229 185 154);
+  color: rgb(141 168 255);
 }
 .gb-coupon-toggle:focus-visible {
-  outline: 2px solid rgb(201 151 111 / 0.6);
+  outline: 2px solid rgb(79 110 247 / 0.5);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
@@ -378,10 +374,10 @@ button.gb-code:hover {
   color: rgb(161 161 170);
 }
 .gb-accent {
-  color: rgb(138 92 36);
+  color: rgb(59 91 219);
 }
 .dark .gb-accent {
-  color: rgb(229 185 154);
+  color: rgb(141 168 255);
 }
 .gb-accent-sky {
   color: rgb(2 132 199);

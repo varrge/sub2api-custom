@@ -5,52 +5,52 @@ export default {
   theme: {
     extend: {
       colors: {
-        // 主色调 - 黑金（铜金），与营销首页 --copper #e5b99a 同族
+        // 主焦点色 - 曜石微光冰靛蓝 (Obsidian & Mist Ice-Indigo)
         primary: {
-          50: '#faf4ed',
-          100: '#f7e6d8',
-          200: '#f2d7c0',
-          300: '#eec9a8',
-          400: '#e9c1a1',
-          500: '#e5b99a',
-          600: '#c9976f',
-          700: '#a97b53',
-          800: '#8a5c24',
-          900: '#6b4520',
-          950: '#3d2812'
+          50: '#f0f4ff',
+          100: '#dfe8ff',
+          200: '#c3d4ff',
+          300: '#9bb7ff',
+          400: '#8da8ff',
+          500: '#4f6ef7',
+          600: '#3b5bdb',
+          700: '#314bc0',
+          800: '#283d9c',
+          900: '#22337d',
+          950: '#141d47'
         },
-        // 辅助色 - 中性灰（日间文本与浅底层级）
+        // 辅助色 - 冷雾中性灰（日间文本与浅底层级）
         accent: {
-          50: '#fafafa',
-          100: '#f5f5f7',
-          200: '#e5e5e9',
-          300: '#d1d1d7',
-          400: '#a1a1a9',
-          500: '#6e6e76',
-          600: '#515158',
-          700: '#3a3a41',
-          800: '#2b2b31',
-          900: '#1d1d1f',
-          950: '#0b0b0c'
+          50: '#f9fafb',
+          100: '#f2f3f6',
+          200: '#e4e7ec',
+          300: '#cfd4dc',
+          400: '#98a1b2',
+          500: '#667085',
+          600: '#475467',
+          700: '#344054',
+          800: '#1d2433',
+          900: '#0f1117',
+          950: '#08090c'
         },
-        // 深色模式背景 - 黑灰层级
+        // 深色模式背景 - 冷调曜石层级（对齐 --surface-page / --surface-canvas / --surface-card）
         dark: {
-          50: '#f5f5f7',
-          100: '#e8e8ed',
-          200: '#d6d6de',
-          300: '#b7b7c0',
-          400: '#9999a3',
-          500: '#6f6f78',
-          600: '#4a4a51',
-          700: '#37373e',
-          800: '#27272d',
-          900: '#1e1e23',
-          950: '#17171b'
+          50: '#f3f4f6',
+          100: '#e5e7eb',
+          200: '#d1d5db',
+          300: '#9ca3af',
+          400: '#8b93a4',
+          500: '#646d80',
+          600: '#2a303d',
+          700: '#1e232e',
+          800: '#13161d',
+          900: '#0e1015',
+          950: '#08090c'
         }
       },
-      // Text uses deeper gold on light surfaces; surfaces retain the copper palette.
+      // Semantic text contrast tokens across light Mist and dark Obsidian surfaces.
       textColor: {
-        'on-primary': '#0b0a09',
+        'on-primary': '#ffffff',
         primary: {
           400: 'rgb(var(--primary-text-400) / <alpha-value>)',
           500: 'rgb(var(--primary-text-500) / <alpha-value>)',
@@ -58,8 +58,8 @@ export default {
           700: 'rgb(var(--primary-text-700) / <alpha-value>)'
         },
         dark: {
-          400: '#b0b0bb',
-          500: '#9e9ea9'
+          400: '#9ba3b4',
+          500: '#7f889a'
         }
       },
       fontFamily: {
@@ -79,22 +79,22 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
       },
       boxShadow: {
-        glass: '0 8px 32px rgba(0, 0, 0, 0.08)',
-        'glass-sm': '0 4px 16px rgba(0, 0, 0, 0.06)',
-        glow: '0 0 20px rgba(229, 185, 154, 0.25)',
-        'glow-lg': '0 0 40px rgba(229, 185, 154, 0.35)',
-        card: '0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06)',
-        'card-hover': '0 10px 40px rgba(0, 0, 0, 0.08)',
-        'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.1)'
+        glass: '0 8px 30px rgba(9, 10, 15, 0.06)',
+        'glass-sm': '0 4px 16px rgba(9, 10, 15, 0.04)',
+        glow: '0 0 0 1px rgba(141, 168, 255, 0.16), 0 8px 24px rgba(59, 91, 219, 0.12)',
+        'glow-lg': '0 0 0 1px rgba(141, 168, 255, 0.24), 0 16px 40px rgba(59, 91, 219, 0.18)',
+        card: '0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 20px rgba(15, 23, 42, 0.03)',
+        'card-hover': '0 8px 30px rgba(15, 23, 42, 0.07)',
+        'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07)'
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
-        'gradient-primary': 'linear-gradient(135deg, #eec9a8 0%, #e5b99a 100%)',
-        'gradient-dark': 'linear-gradient(135deg, #303036 0%, #1e1e23 100%)',
+        'gradient-primary': 'linear-gradient(135deg, #5c7cfa 0%, #3b5bdb 100%)',
+        'gradient-dark': 'linear-gradient(135deg, #171b24 0%, #0e1015 100%)',
         'gradient-glass':
-          'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)',
+          'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.03) 100%)',
         'mesh-gradient':
-          'radial-gradient(at 40% 20%, rgba(229, 185, 154, 0.12) 0px, transparent 50%), radial-gradient(at 80% 0%, rgba(201, 151, 111, 0.08) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(229, 185, 154, 0.08) 0px, transparent 50%)'
+          'radial-gradient(at 40% 20%, rgba(141, 168, 255, 0.10) 0px, transparent 50%), radial-gradient(at 80% 0%, rgba(56, 189, 248, 0.07) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(99, 102, 241, 0.06) 0px, transparent 50%)'
       },
       animation: {
         'fade-in': 'fadeIn 0.3s ease-out',
@@ -132,8 +132,8 @@ export default {
           '100%': { backgroundPosition: '200% 0' }
         },
         glow: {
-          '0%': { boxShadow: '0 0 20px rgba(229, 185, 154, 0.25)' },
-          '100%': { boxShadow: '0 0 30px rgba(229, 185, 154, 0.4)' }
+          '0%': { boxShadow: '0 0 20px rgba(141, 168, 255, 0.16)' },
+          '100%': { boxShadow: '0 0 30px rgba(141, 168, 255, 0.28)' }
         }
       },
       backdropBlur: {

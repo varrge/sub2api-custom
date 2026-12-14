@@ -38,6 +38,27 @@ describe('separate entitlement pages', () => {
   })
   afterEach(() => wrapper?.unmount())
 
+  it('marks only the first currently usable card and keeps the price popup separate from selection', async () => {
+    const active = { ...card, starts_at: '2025-01-01T00:00:00Z' }
+    vi.mocked(groupBuyAPI.cards).mockResolvedValue([
+      { ...active, status: 'frozen', remaining_seconds: 3600 },
+      { ...active, id: 2, weekly_used_usd: active.weekly_quota_usd },
+      { ...active, id: 3 },
+    ])
+    vi.mocked(groupBuyAPI.orders).mockResolvedValue([{ group_id: 3, items: [1, 2, 3].map(id => ({ kind: 'card' as const, id })) }])
+    wrapper = mount(MyGroupBuyView, { global: global() })
+    await flushPromises()
+    expect(wrapper.findAll('.wallet-order-first')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="wallet-item-card:3"]').text()).toContain('优先使用')
+    const price = wrapper.get('[data-testid="wallet-price-2"]')
+    await price.trigger('click')
+    expect(price.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('[data-testid="month-card-face"]').attributes('data-card-id')).toBe('1')
+    await wrapper.get('[data-testid="wallet-item-card:3"]').trigger('click')
+    expect(price.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('[data-testid="month-card-face"]').attributes('data-card-id')).toBe('3')
+  })
+
   it('marks the first usable card without changing the saved order, and omits the badge if none remain', async () => {
     const active = { ...card, starts_at: '2020-01-01T00:00:00Z' }
     const cards = [

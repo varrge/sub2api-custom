@@ -18,5 +18,5 @@ export function cardArtworkURL(url?: string): string | undefined {
 }
 
 export function cardTextColor(color?: string): string {
-  return color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#edc6a6'
+  return color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#eef2f9'
 }

@@ -17,7 +17,7 @@
       role="group"
       :aria-label="t('groupBuy.wallet.faceLabel', { name: card.product_name })"
     >
-      <!-- Base Metallic Brown / Frozen Slate Background -->
+      <!-- Obsidian / Frozen Slate Background -->
       <div class="month-card-base"></div>
 
       <!-- Optional Uploaded Artwork + Scrim -->
@@ -207,13 +207,13 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 
 <style scoped>
 .month-card-stage {
-  --text-main: #fdf2e9;
-  --text-muted: #d8c3b0;
-  --brand-copper: #b87333;
-  --brand-gold: #eec9a8;
-  --base-dark: #1f140f;
-  --track-bg: rgba(12, 7, 4, 0.46);
-  --divider-color: rgba(232, 207, 186, 0.16);
+  --text-main: #f3f5fa;
+  --text-muted: #b6c0d3;
+  --quota-start: #5c7cfa;
+  --quota-end: #8da8ff;
+  --base-dark: #0d1017;
+  --track-bg: rgba(5, 8, 15, 0.55);
+  --divider-color: rgba(255, 255, 255, 0.11);
 
   perspective: 1100px;
   width: 100%;
@@ -229,7 +229,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
   transform-style: preserve-3d;
   transform: rotateX(var(--rotate-x, 0deg)) rotateY(var(--rotate-y, 0deg));
   transition: transform 0.16s ease-out, box-shadow 0.2s ease-out;
-  box-shadow: 0 18px 36px rgba(48, 28, 16, 0.22), 0 0 0 1px rgba(255, 238, 222, 0.12) inset;
+  box-shadow: 0 24px 48px rgba(8, 10, 16, 0.32), 0 0 0 1px rgba(141, 168, 255, 0.18) inset;
   background-color: var(--base-dark);
   color: var(--text-main);
   overflow: hidden;
@@ -251,8 +251,10 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 .month-card-base {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 12% 0%, rgba(186, 138, 106, 0.34), transparent 64%),
-    linear-gradient(132deg, #5c4538 0%, #382a23 52%, #211915 100%);
+  background:
+    radial-gradient(ellipse at 14% 0%, rgba(141, 168, 255, 0.22), transparent 62%),
+    radial-gradient(ellipse at 88% 100%, rgba(56, 189, 248, 0.10), transparent 55%),
+    linear-gradient(132deg, #1a1f2c 0%, #0f121a 52%, #151b26 100%);
   z-index: 1;
 }
 
@@ -268,10 +270,10 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
   height: 155%;
   right: -24%;
   top: -34%;
-  border: 1px solid rgba(221, 178, 130, 0.22);
+  border: 1px solid rgba(141, 168, 255, 0.22);
   border-radius: 50%;
   transform: rotate(-24deg);
-  box-shadow: 0 0 0 24px rgba(205, 166, 109, 0.03), 0 0 0 48px rgba(205, 166, 109, 0.03);
+  box-shadow: 0 0 0 24px rgba(141, 168, 255, 0.03), 0 0 0 48px rgba(141, 168, 255, 0.03);
 }
 
 .month-card-artwork {
@@ -290,7 +292,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 .month-card-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, rgba(23, 14, 8, 0.72), rgba(23, 14, 8, 0.38));
+  background: linear-gradient(100deg, rgba(8, 10, 16, 0.72), rgba(8, 10, 16, 0.38));
 }
 
 .month-card-engraving {
@@ -364,9 +366,9 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 }
 
 .pass-badge.status {
-  background: rgba(223, 166, 113, 0.18);
-  color: #f5cfa8;
-  border-color: rgba(223, 166, 113, 0.36);
+  background: rgba(52, 211, 153, 0.14);
+  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.30);
 }
 
 .pass-badge.status-frozen {
@@ -471,7 +473,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 }
 
 .progress-remain {
-  color: #f5cfa8;
+  color: #b3c5ff;
   font-weight: 600;
   margin-left: 4px;
 }
@@ -491,7 +493,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--brand-copper), var(--brand-gold));
+  background: linear-gradient(90deg, var(--quota-start), var(--quota-end));
   border-radius: 999px;
   transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }

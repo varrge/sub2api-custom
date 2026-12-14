@@ -8,15 +8,16 @@
   >
     <div
       class="month-card-face"
+      :class="{ 'is-frozen': isFrozen }"
       ref="face"
       data-testid="month-card-face"
       :data-appearance="appearance.id"
       :data-card-id="card.id"
-      :style="{ color: textColor, '--text-main': textColor }"
+      :style="customTextStyle"
       role="group"
       :aria-label="t('groupBuy.wallet.faceLabel', { name: card.product_name })"
     >
-      <!-- Base Metallic Brown Background -->
+      <!-- Obsidian / Frozen Slate Background -->
       <div class="month-card-base"></div>
 
       <!-- Optional Uploaded Artwork + Scrim -->
@@ -28,7 +29,7 @@
       <!-- Etched Sakura Engraving (Fallback/Overlay) -->
       <div class="month-card-engraving" v-else aria-hidden="true">
         <svg viewBox="0 0 200 200" class="sakura-pattern" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width=".65">
+          <g fill="none" stroke="currentColor" stroke-width=".75">
             <path v-for="rotation in [0,72,144,216,288]" :key="rotation" d="M100 95C65 35 135 35 100 95Z" :transform="`rotate(${rotation} 100 100)`" />
           </g>
         </svg>
@@ -55,7 +56,7 @@
           </div>
           <div class="card-available">
             <div class="available-label">
-              {{ t('groupBuy.wallet.availableLabel') }}
+              <span>{{ t('groupBuy.wallet.availableLabel') }}</span>
               <span class="available-hint" v-if="!isFrozen">{{ t(card.card_kind === 'gift' ? 'groupBuy.giftNoReset' : 'groupBuy.wallet.availableHint') }}</span>
             </div>
             <div class="available-amount" data-testid="card-available" :class="{ 'amount-frozen': isFrozen }">
@@ -64,17 +65,21 @@
           </div>
         </div>
 
-        <!-- Progress Bars -->
+        <!-- Remaining-Energy Progress Bars -->
         <div class="card-progress-section" data-testid="card-quotas">
           <div v-if="card.card_kind !== 'gift'" class="progress-row">
             <div class="progress-info">
               <span class="progress-title">{{ t('groupBuy.weeklyUsage') }}</span>
-              <span class="progress-values">{{ usd(card.weekly_used_usd) }} / {{ usd(card.weekly_quota_usd) }}</span>
+              <span class="progress-values">
+                {{ usd(card.weekly_used_usd) }} / {{ usd(card.weekly_quota_usd) }}
+                <span class="progress-remain">· {{ t('groupBuy.weeklyRemainingLabel', { amount: usd(weeklyRemaining) }) }}</span>
+              </span>
             </div>
             <div class="progress-track">
               <div
                 class="progress-fill"
-                :style="{ width: progress(card.weekly_used_usd, card.weekly_quota_usd) + '%' }"
+                :class="{ 'is-low': !isFrozen && weeklyRemainingPct <= 15, 'is-frozen': isFrozen }"
+                :style="{ width: weeklyRemainingPct + '%' }"
               ></div>
             </div>
           </div>
@@ -82,18 +87,21 @@
           <div class="progress-row">
             <div class="progress-info">
               <span class="progress-title">{{ t('groupBuy.totalUsage') }}</span>
-              <span class="progress-values">{{ usd(card.total_used_usd) }} / {{ usd(card.total_quota_usd) }}</span>
+              <span class="progress-values">
+                {{ usd(card.total_used_usd) }} / {{ usd(card.total_quota_usd) }}
+                <span class="progress-remain">· {{ t('groupBuy.totalRemainingLabel', { amount: usd(totalRemaining) }) }}</span>
+              </span>
             </div>
             <div class="progress-track">
               <div
                 class="progress-fill"
-                :style="{ width: progress(card.total_used_usd, card.total_quota_usd) + '%' }"
+                :class="{ 'is-low': !isFrozen && totalRemainingPct <= 15, 'is-frozen': isFrozen }"
+                :style="{ width: totalRemainingPct + '%' }"
               ></div>
             </div>
           </div>
         </div>
 
-        <!-- Spacer to push footer down on large screens -->
         <div class="card-spacer"></div>
 
         <!-- Info Message (Days Left / Reset / Frozen) -->
@@ -139,7 +147,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonthCard } from '@/types/groupBuy'
-import { usd, progress, availableQuota, exactDate } from './model'
+import { usd, availableQuota, exactDate } from './model'
 import { cardDaysRemaining, spendableQuota } from './walletModel'
 import { cardArtworkURL, cardTextColor, defaultMonthCardAppearance, type MonthCardAppearance } from './cardAppearance'
 const props = withDefaults(defineProps<{ card: MonthCard; holder: string; brand: string; appearance?: MonthCardAppearance; now?: number }>(), {
@@ -150,10 +158,19 @@ const isFrozen = computed(() => props.card.status === 'frozen')
 const currentAvailable = computed(() => spendableQuota(props.card, props.now ?? Date.now()))
 const daysLeft = computed(() => cardDaysRemaining(props.card, props.now ?? Date.now()))
 const isFinalWindow = computed(() => Date.parse(props.card.weekly_window_end) >= Date.parse(props.card.expires_at))
+const weeklyRemaining = computed(() => Math.max(0, props.card.weekly_quota_usd - props.card.weekly_used_usd))
+const totalRemaining = computed(() => Math.max(0, props.card.total_quota_usd - props.card.total_used_usd))
+const remainingPct = (remain: number, total: number) => total > 0 ? Math.min(100, Math.max(0, (remain / total) * 100)) : 0
+const weeklyRemainingPct = computed(() => remainingPct(weeklyRemaining.value, props.card.weekly_quota_usd))
+const totalRemainingPct = computed(() => remainingPct(totalRemaining.value, props.card.total_quota_usd))
 const stage = ref<HTMLElement | null>(null), face = ref<HTMLElement | null>(null)
 const imageFailed = ref(false)
 const image = computed(() => cardArtworkURL(props.appearance.imageUrl))
-const textColor = computed(() => image.value && !imageFailed.value ? cardTextColor(props.appearance.textColor) : '#edc6a6')
+const customTextStyle = computed(() => {
+  if (!image.value || imageFailed.value || !props.appearance.textColor) return undefined
+  const color = cardTextColor(props.appearance.textColor)
+  return { color, '--text-main': color }
+})
 watch(image, () => { imageFailed.value = false })
 let frame = 0
 let fine: MediaQueryList | undefined, reduce: MediaQueryList | undefined
@@ -175,7 +192,7 @@ function move(event: PointerEvent) {
     face.value.style.transform = `rotateX(${-y * 4}deg) rotateY(${x * 4}deg)`
     face.value.style.setProperty('--light-x', `${(x+1)*50}%`)
     face.value.style.setProperty('--light-y', `${(y+1)*50}%`)
-    face.value.style.setProperty('--light-opacity', '.24')
+    face.value.style.setProperty('--light-opacity', '.22')
     frame = 0
   })
 }
@@ -187,35 +204,31 @@ onMounted(() => {
 })
 onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('change', reset); reduce?.removeEventListener('change', reset) })
 </script>
+
 <style scoped>
-/* Base Variables & Theme — Obsidian Titanium Pass */
 .month-card-stage {
   --text-main: #f3f5fa;
-  --text-muted: #98a3b8;
-  --brand-copper: #5c7cfa;
-  --brand-gold: #8da8ff;
+  --text-muted: #b6c0d3;
+  --quota-start: #5c7cfa;
+  --quota-end: #8da8ff;
   --base-dark: #0d1017;
-  --base-light: #1a202e;
   --track-bg: rgba(5, 8, 15, 0.55);
   --divider-color: rgba(255, 255, 255, 0.11);
 
-  perspective: 1200px;
+  perspective: 1100px;
   width: 100%;
-  max-width: 960px;
   margin: 0 auto;
 }
 
-/* 3D Face Container */
 .month-card-face {
   position: relative;
   width: 100%;
-  min-height: 540px;
+  min-height: 312px;
   transform-origin: 50% 50%;
-  height: auto;
-  border-radius: 24px;
+  border-radius: 20px;
   transform-style: preserve-3d;
   transform: rotateX(var(--rotate-x, 0deg)) rotateY(var(--rotate-y, 0deg));
-  transition: transform 0.15s ease-out, box-shadow 0.15s ease-out;
+  transition: transform 0.16s ease-out, box-shadow 0.2s ease-out;
   box-shadow: 0 24px 48px rgba(8, 10, 16, 0.32), 0 0 0 1px rgba(141, 168, 255, 0.18) inset;
   background-color: var(--base-dark);
   color: var(--text-main);
@@ -224,7 +237,17 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
   flex-direction: column;
 }
 
-/* Backgrounds & Textures */
+.month-card-face.is-frozen {
+  --text-muted: #c2d1de;
+  --divider-color: rgba(186, 214, 235, 0.18);
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(186, 230, 253, 0.16) inset;
+}
+
+.month-card-artwork,
+.month-card-base {
+  pointer-events: none;
+}
+
 .month-card-base {
   position: absolute;
   inset: 0;
@@ -233,6 +256,24 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
     radial-gradient(ellipse at 88% 100%, rgba(56, 189, 248, 0.10), transparent 55%),
     linear-gradient(132deg, #1a1f2c 0%, #0f121a 52%, #151b26 100%);
   z-index: 1;
+}
+
+.month-card-face.is-frozen .month-card-base {
+  background: radial-gradient(ellipse at 15% 0%, rgba(148, 184, 210, 0.26), transparent 62%),
+    linear-gradient(132deg, #3c4753 0%, #27303a 54%, #1a2027 100%);
+}
+
+.month-card-base::after {
+  content: '';
+  position: absolute;
+  width: 68%;
+  height: 155%;
+  right: -24%;
+  top: -34%;
+  border: 1px solid rgba(141, 168, 255, 0.22);
+  border-radius: 50%;
+  transform: rotate(-24deg);
+  box-shadow: 0 0 0 24px rgba(141, 168, 255, 0.03), 0 0 0 48px rgba(141, 168, 255, 0.03);
 }
 
 .month-card-artwork {
@@ -251,8 +292,7 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 .month-card-scrim {
   position: absolute;
   inset: 0;
-  background: rgba(20, 10, 5, 0.5);
-  mix-blend-mode: multiply;
+  background: linear-gradient(100deg, rgba(8, 10, 16, 0.72), rgba(8, 10, 16, 0.38));
 }
 
 .month-card-engraving {
@@ -265,61 +305,64 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 
 .sakura-pattern {
   position: absolute;
-  right: -10%;
-  bottom: -15%;
-  width: 60%;
+  right: -8%;
+  bottom: -14%;
+  width: 54%;
   height: 60%;
   color: var(--text-muted);
-  opacity: 0.22;
+  opacity: 0.18;
   transform: rotate(-15deg);
   mix-blend-mode: soft-light;
 }
 
-/* Content Layout */
 .month-card-content {
   position: relative;
   z-index: 10;
-  padding: 48px;
+  transform: translateZ(6px);
+  min-width: 0;
+  padding: 24px 28px;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
   box-sizing: border-box;
 }
 
-/* Header */
 .pass-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 32px;
+  gap: 12px;
+  margin-bottom: 18px;
 }
 
 .brand-name {
-  font-size: 18px;
+  min-width: 0;
+  max-width: 60%;
+  overflow-wrap: anywhere;
+  font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--text-muted);
 }
 
 .card-badges {
   display: flex;
-  gap: 12px;
+  flex-shrink: 0;
+  gap: 8px;
 }
 
 .pass-badge {
-  padding: 6px 12px;
+  padding: 4px 10px;
   border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   border: 1px solid var(--divider-color);
   backdrop-filter: blur(4px);
 }
 
 .pass-badge.exclusive {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .pass-badge.status {
@@ -329,186 +372,207 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
 }
 
 .pass-badge.status-frozen {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-muted);
-  border-color: var(--divider-color);
+  background: rgba(125, 211, 252, 0.16);
+  color: #bae6fd;
+  border-color: rgba(125, 211, 252, 0.32);
 }
 
-/* Main Body */
 .card-main {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: 32px;
-  gap: 32px;
+  align-items: flex-end;
+  margin-bottom: 20px;
+  gap: 20px;
 }
 
 .card-identity {
   flex: 1;
+  min-width: 0;
 }
 
 .product-title {
-  font-size: 28px;
-  font-weight: 600;
-  margin: 0 0 8px 0;
-  line-height: 1.2;
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0 0 4px 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .group-title {
-  font-size: 16px;
+  font-size: 13px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
 
 .card-available {
   text-align: right;
   flex-shrink: 0;
+  max-width: 52%;
+  min-width: 0;
 }
 
 .available-label {
-  font-size: 14px;
+  font-size: 12px;
   color: var(--text-muted);
-  margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  margin-bottom: 4px;
   display: flex;
   flex-direction: column;
 }
 
 .available-hint {
   font-size: 11px;
-  opacity: 0.7;
+  max-width: 34ch;
+  line-height: 1.45;
+  opacity: 0.85;
   margin-top: 2px;
+  text-wrap: pretty;
 }
 
 .available-amount {
-  font-size: 56px;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.05;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .available-amount.amount-frozen {
-  font-size: 40px;
-  color: var(--text-muted);
+  color: #bae6fd;
 }
 
-/* Progress Bars */
 .card-progress-section {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
   width: 100%;
 }
 
 .progress-row {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .progress-info {
   display: flex;
   justify-content: space-between;
-  font-size: 13px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 .progress-title {
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .progress-values {
   font-variant-numeric: tabular-nums;
 }
 
+.progress-remain {
+  color: #b3c5ff;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.month-card-face.is-frozen .progress-remain {
+  color: #bae6fd;
+}
+
 .progress-track {
   width: 100%;
   height: 6px;
   background-color: var(--track-bg);
-  border-radius: 3px;
+  border-radius: 999px;
   overflow: hidden;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--brand-copper), var(--brand-gold));
-  border-radius: 3px;
-  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  background: linear-gradient(90deg, var(--quota-start), var(--quota-end));
+  border-radius: 999px;
+  transition: width 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Spacer */
+.progress-fill.is-low {
+  background: linear-gradient(90deg, #f59e0b, #fb7185);
+}
+
+.progress-fill.is-frozen {
+  background: linear-gradient(90deg, #60a5fa, #bae6fd);
+}
+
 .card-spacer {
   flex-grow: 1;
-  min-height: 28px;
+  min-height: 14px;
 }
 
-/* Info Message */
 .card-info-message {
-  font-size: 14px;
+  font-size: 12px;
+  line-height: 1.6;
   color: var(--text-muted);
-  margin-bottom: 24px;
+  margin-bottom: 14px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .info-highlight {
   color: var(--text-main);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .info-dot {
   opacity: 0.5;
 }
 
-/* Divider */
 .card-divider {
   border: none;
   height: 1px;
   background-color: var(--divider-color);
-  margin: 0 0 24px 0;
+  margin: 0 0 14px 0;
 }
 
-/* Footer */
 .pass-footer {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 18px;
 }
 
 .footer-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
+  min-width: 0;
 }
 
 .footer-label {
   font-size: 11px;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
 }
 
 .footer-value {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 500;
-  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
 }
 
 .code-value {
-  font-family: monospace, monospace;
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
 }
 
 .expiry-field {
   text-align: right;
 }
 
-/* Pointer 3D Highlight Sheen */
 .month-card-sheen {
   position: absolute;
   inset: 0;
@@ -523,121 +587,59 @@ onUnmounted(() => { cancelAnimationFrame(frame); fine?.removeEventListener('chan
   transition: background 0.1s ease-out;
 }
 
-/* ==========================================================================
-   Responsive Breakpoints
-   ========================================================================== */
+@media (max-width: 639px) {
+  .month-card-face {
+    min-height: 0;
+  }
 
-/* Medium Layout (Tablets / Smaller Desktop) */
-@media (max-width: 659px) {
   .month-card-content {
-    padding: 32px;
+    padding: 20px;
+  }
+
+  .pass-header {
+    flex-wrap: wrap;
+    margin-bottom: 14px;
   }
 
   .card-main {
     flex-direction: column;
-    gap: 24px;
-    margin-bottom: 32px;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 16px;
   }
 
   .card-available {
     text-align: left;
-  }
-
-  .available-label {
-    flex-direction: row;
-    gap: 8px;
-    align-items: baseline;
-  }
-
-  .available-hint {
-    margin-top: 0;
+    max-width: 100%;
+    width: 100%;
   }
 
   .available-amount {
-    font-size: 48px;
-  }
-
-  .card-progress-section {
-    max-width: 100%;
+    font-size: 32px;
   }
 
   .pass-footer {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 24px;
+    gap: 12px;
   }
 
   .expiry-field {
     text-align: left;
+    grid-column: 1 / -1;
   }
 }
 
-/* Small Layout (Mobile) */
-@media (max-width: 390px) {
+@media (prefers-reduced-motion: reduce), (pointer: coarse) {
   .month-card-face {
-    min-height: auto; /* Allow auto height on very small screens */
+    transition: none;
+    transform: none !important;
   }
-
-  .month-card-content {
-    padding: 24px;
-  }
-
-  .pass-header {
-    margin-bottom: 32px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-  }
-
-  .product-title {
-    font-size: 24px;
-  }
-
-  .available-amount {
-    font-size: 40px;
-  }
-
-  .progress-info {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .card-info-message {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-  }
-
-  .info-dot {
+  .month-card-sheen {
     display: none;
   }
-
-  .pass-footer {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-
-  .sakura-pattern {
-    width: 90%;
-    height: 90%;
-    right: -20%;
-    bottom: -10%;
+  .progress-fill {
+    transition: none;
   }
 }
-
-.month-card-artwork,.month-card-base{pointer-events:none}
-.month-card-base:after{content:'';position:absolute;width:70%;height:160%;right:-25%;top:-35%;border:1px solid #d4ad7538;border-radius:50%;transform:rotate(-25deg);box-shadow:0 0 0 28px #cda66d07,0 0 0 56px #cda66d07}
-.month-card-content{transform:translateZ(6px);min-width:0}
-.card-identity{min-width:0}.product-title,.group-title{overflow-wrap:anywhere}
-.brand-name{min-width:0;max-width:60%;overflow-wrap:anywhere;text-transform:none}
-.pass-header{gap:16px}.card-badges{flex-shrink:0}
-.card-available{max-width:48%;min-width:0}.available-amount{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.available-hint{max-width:38ch;line-height:1.6;opacity:.85;text-wrap:pretty}
-.card-info-message{flex-wrap:wrap;line-height:1.8;font-size:13px}
-.pass-footer{gap:28px}.footer-field{min-width:0}.footer-value{overflow-wrap:anywhere}
-.month-card-scrim{background:linear-gradient(100deg,#170e08b0,#170e0860);mix-blend-mode:normal}
-@media(max-width:1000px) and (min-width:660px){.month-card-content{padding:34px}.pass-header{margin-bottom:28px}.brand-name{font-size:16px}.product-title{font-size:26px}.group-title{font-size:13px}.card-main{gap:24px}.available-amount{font-size:46px}.available-hint{font-size:11px}.pass-badge{font-size:11px;padding:5px 9px}.card-badges{gap:6px}}
-@media(max-width:659px){.month-card-face{min-height:0}.month-card-content{padding:28px}.pass-header{gap:12px;flex-wrap:wrap;margin-bottom:26px}.brand-name{font-size:14px;max-width:100%}.card-main{gap:22px;margin-bottom:25px}.product-title{font-size:26px}.group-title{font-size:13px}.card-available{max-width:100%;width:100%}.available-label{flex-direction:column;gap:4px;align-items:flex-start}.available-hint{max-width:none}.available-amount{font-size:48px}.pass-badge{font-size:10px;padding:5px 8px}.card-badges{gap:6px}.card-progress-section{gap:18px}.progress-info{gap:10px;line-height:1.6}.progress-values{white-space:nowrap}.card-spacer{min-height:24px}.card-info-message{margin-bottom:18px}.card-divider{margin-bottom:18px}.pass-footer{gap:18px}.footer-value,.code-value{font-size:13px}.expiry-field{grid-column:1/-1}.sakura-pattern{width:80%;height:70%;opacity:.12}}
-@media(max-width:390px){.month-card-content{padding:22px}.pass-header{flex-direction:row;gap:12px;margin-bottom:24px}.brand-name{flex-basis:100%}.product-title{font-size:23px}.available-amount{font-size:43px}.progress-info{flex-direction:row;flex-wrap:wrap;gap:2px}.progress-title,.progress-values{font-size:12px}.pass-footer{grid-template-columns:1fr 1fr;gap:16px}.card-info-message{font-size:12px}.footer-label{font-size:10px}}
-@media(prefers-reduced-motion:reduce),(pointer:coarse){.month-card-face{transition:none;transform:none!important}.month-card-sheen{display:none}.progress-fill{transition:none}}
 </style>

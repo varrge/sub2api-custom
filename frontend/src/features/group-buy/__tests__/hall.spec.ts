@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { flushPromises, RouterLinkStub, shallowMount } from '@vue/test-utils'
 import GroupBuyHallView from '../GroupBuyHallView.vue'
 import TeamCard from '../TeamCard.vue'
 import { groupBuyAPI } from '@/api/groupBuy'
@@ -12,12 +12,42 @@ const replace = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push, replace }) }))
 vi.mock('vue-i18n', async () => ({ ...await vi.importActual<typeof import('vue-i18n')>('vue-i18n'), useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
-vi.mock('@/api/groupBuy', () => ({ groupBuyAPI: { teams: vi.fn(), team: vi.fn(), announcement: vi.fn() } }))
+vi.mock('@/api/groupBuy', () => ({ groupBuyAPI: { teams: vi.fn(), team: vi.fn(), announcement: vi.fn(), products: vi.fn().mockResolvedValue([]) } }))
 const team = { id: 1, code: 'REAL-TEAM', status: 'recruiting', joined: false, closes_at: '2099-01-01T00:00:00Z', member_count: 4, product: { group_id: 10, group_name: 'Real group', max_members: 10 } } as GroupBuyTeam
 const options = { global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, RouterLink: true } } }
 beforeEach(() => { route.query = {}; vi.clearAllMocks(); vi.mocked(groupBuyAPI.announcement).mockResolvedValue({content: ''}) })
 
 describe('hall live data and share links', () => {
+  it('keeps groups with products but no teams available for starting a team', async () => {
+    vi.mocked(groupBuyAPI.teams).mockResolvedValue([team])
+    vi.mocked(groupBuyAPI.products).mockResolvedValueOnce([
+      { ...team.product, group_id: 20, group_name: 'Other pool', for_sale: true },
+      { ...team.product, group_id: 30, group_name: 'Hidden pool', for_sale: false },
+    ])
+    const wrapper = shallowMount(GroupBuyHallView, { global: { stubs: { AppLayout: options.global.stubs.AppLayout, RouterLink: RouterLinkStub } } })
+    await flushPromises()
+    const filters = wrapper.findAll('.gb-tab')
+    expect(filters.map(button => button.text())).toEqual(['groupBuy.allGroups (1)', 'Other pool (0)', 'Real group (1)'])
+    await filters[1].trigger('click')
+    expect(wrapper.findComponent(TeamCard).exists()).toBe(false)
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ path: '/purchase', query: { tab: 'group-buy', group: '20' } })
+    wrapper.unmount()
+  })
+  it('ignores a late team lookup after the user returns to a group filter', async () => {
+    vi.mocked(groupBuyAPI.teams).mockResolvedValue([team])
+    let finish!: (result: GroupBuyTeam) => void
+    vi.mocked(groupBuyAPI.team).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const wrapper = shallowMount(GroupBuyHallView, options)
+    await flushPromises()
+    await wrapper.get('input').setValue('OLD-TEAM')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('.gb-tab')[1].trigger('click')
+    finish({ ...team, code: 'OLD-TEAM' })
+    await flushPromises()
+    expect(wrapper.getComponent(TeamCard).props('team').code).toBe('REAL-TEAM')
+    expect(replace).not.toHaveBeenCalledWith({ query: { team_code: 'OLD-TEAM' } })
+    wrapper.unmount()
+  })
   it('removes full and expired teams from recruitment and forwards selected team to existing checkout', async () => {
     vi.mocked(groupBuyAPI.teams).mockResolvedValue([team, { ...team, id: 2, status: 'full' }, { ...team, id: 3, closes_at: '2000-01-01T00:00:00Z' }])
     const wrapper = shallowMount(GroupBuyHallView, options)

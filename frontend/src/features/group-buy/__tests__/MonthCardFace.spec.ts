@@ -43,13 +43,22 @@ describe('shared month card appearance',()=>{
   })
   it('does not animate under reduced-motion settings',async()=>{
     const original=window.matchMedia
-    window.matchMedia=vi.fn(query=>({matches:query.includes('prefers-reduced-motion'),media:query,onchange:null,
+    window.matchMedia=vi.fn(query=>({matches:true,media:query,onchange:null,
       addListener:vi.fn(),removeListener:vi.fn(),addEventListener:vi.fn(),removeEventListener:vi.fn(),dispatchEvent:vi.fn()}))
     try{
       const w=mount(MonthCardFace,{props})
       await w.get('.month-card-stage').trigger('pointermove',{pointerType:'mouse',clientX:1,clientY:1})
-      expect(w.get('[data-testid="month-card-face"]').attributes('style')).not.toContain('rotateX')
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      expect(w.get<HTMLElement>('[data-testid="month-card-face"]').element.style.transform).toBe('')
     }finally{window.matchMedia=original}
+  })
+  it('shows remaining quota and flags a low or exhausted allowance without a negative bar',()=>{
+    const w=mount(MonthCardFace,{props:{...props,card:{...card,weekly_used_usd:170,total_used_usd:594}}})
+    const bars=w.findAll<HTMLElement>('.progress-fill')
+    expect(bars.map(bar=>bar.element.style.width)).toEqual(['0%', '10%'])
+    expect(bars.every(bar=>bar.classes().includes('is-low'))).toBe(true)
+    expect(w.text()).toContain('groupBuy.weeklyRemainingLabel:$0.00')
+    expect(w.text()).toContain('groupBuy.totalRemainingLabel:$66.00')
   })
   it('keeps usable amount, both quota limits and the next reset inside the card',()=>{
     const w=mount(MonthCardFace,{props})

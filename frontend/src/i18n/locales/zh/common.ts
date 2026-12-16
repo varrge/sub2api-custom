@@ -169,6 +169,8 @@ export default {
 
   topQuickMenu: {
     label: '顶部快捷菜单',
+    scrollLeft: '向左滚动快捷菜单',
+    scrollRight: '向右滚动快捷菜单',
     dashboard: '控制台',
     supportTickets: '工单'
   },

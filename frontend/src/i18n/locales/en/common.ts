@@ -169,6 +169,8 @@ export default {
 
   topQuickMenu: {
     label: 'Top quick menu',
+    scrollLeft: 'Scroll quick menu left',
+    scrollRight: 'Scroll quick menu right',
     dashboard: 'Dashboard',
     supportTickets: 'Tickets'
   },

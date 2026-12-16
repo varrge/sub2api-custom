@@ -169,6 +169,7 @@ describe('AppHeader top quick menu', () => {
 
   afterEach(() => {
     wrapper?.unmount()
+    vi.unstubAllGlobals()
     document.documentElement.classList.remove('dark')
   })
 
@@ -254,6 +255,63 @@ describe('AppHeader top quick menu', () => {
       'top-quick-menu-api_keys',
     ])
     expect(view.get('[data-testid="top-quick-menu-support_tickets"]').text()).toContain('7')
+  })
+
+  it('keeps all shortcuts in one horizontal scroller, including the mobile model plaza entry', () => {
+    state.settings.top_quick_menu_items = ['image_generation', 'api_keys', 'model_plaza']
+    const view = mountHeader()
+    const menu = view.get('[data-testid="top-quick-menu"]')
+    const scroll = menu.get('.overflow-x-auto')
+
+    expect(scroll.findAll('a').map(link => link.attributes('data-to'))).toEqual([
+      '"/dashboard"',
+      '"/image-generation"',
+      '"/keys"',
+      '{"path":"/model-plaza","query":{"embedded":"1"}}',
+    ])
+    expect(view.find('[data-testid="model-plaza-mobile-entry"]').exists()).toBe(false)
+  })
+
+  it('offers scroll controls only when the links exceed the available width', async () => {
+    const sizes = new Map<Element, (width: number) => void>()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        sizes.set(target, width => this.callback(
+          [{ target, contentRect: { width } } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        ))
+      }
+      disconnect() {}
+    })
+    state.settings.top_quick_menu_items = ['image_generation', 'api_keys', 'model_plaza']
+    const menu = mountHeader().get('[data-testid="top-quick-menu"]')
+    await flushPromises()
+    const scroll = menu.get('.overflow-x-auto').element
+    const resize = sizes.get(menu.get('.quick-menu-pill').element)!
+    const scrollBy = vi.fn()
+    Object.defineProperties(scroll, {
+      clientWidth: { value: 180 },
+      scrollWidth: { value: 340 },
+      scrollBy: { value: scrollBy },
+    })
+    sizes.get(scroll.firstElementChild!)!(340)
+    resize(230)
+    await flushPromises()
+
+    const [left, right] = menu.findAll('button')
+    expect(left.element.disabled).toBe(true)
+    await right.trigger('click')
+    expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0)
+    scroll.scrollLeft = 160
+    await menu.get('.overflow-x-auto').trigger('scroll')
+    expect(right.element.disabled).toBe(true)
+    await left.trigger('click')
+    expect(scrollBy.mock.calls[1][0].left).toBeLessThan(0)
+
+    resize(340)
+    await flushPromises()
+    expect(menu.findAll('button')).toHaveLength(0)
   })
 
   it('uses admin routes and highlights ticket child pages', () => {

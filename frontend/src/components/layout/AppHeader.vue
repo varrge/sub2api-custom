@@ -1,6 +1,6 @@
 <template>
   <header class="app-header sticky top-0 z-30 border-b backdrop-blur-xl lg:top-2.5 lg:rounded-t-[17px]" style="background: var(--surface-header); border-color: var(--surface-border);">
-    <div class="header-inner relative flex h-14 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
+    <div class="header-inner relative flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="header-leading flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
         <button
@@ -27,44 +27,68 @@
         :aria-label="t('topQuickMenu.label')"
         data-testid="top-quick-menu"
       >
-        <div class="quick-menu-pill inline-flex max-w-full items-center overflow-hidden rounded-full border p-0.5" style="background: var(--surface-inset); border-color: var(--surface-border);">
-          <router-link
-            :to="dashboardPath"
-            class="quick-menu-link shrink-0"
-            :class="isQuickMenuPathActive(dashboardPath) ? 'quick-menu-link-active' : 'quick-menu-link-idle'"
-            :aria-current="isQuickMenuPathActive(dashboardPath) ? 'page' : undefined"
-            :title="t('topQuickMenu.dashboard')"
-            data-testid="top-quick-menu-dashboard"
+        <div ref="quickMenuPill" class="quick-menu-pill inline-flex min-w-0 max-w-full items-center rounded-full border p-0.5" style="background: var(--surface-inset); border-color: var(--surface-border);">
+          <button
+            v-if="quickMenuOverflows"
+            type="button"
+            class="quick-menu-arrow"
+            :aria-label="t('topQuickMenu.scrollLeft')"
+            :disabled="menuEdges.left"
+            @click="scrollQuickMenu(-1)"
           >
-            <Icon name="home" size="sm" />
-            <span class="quick-menu-dashboard-label">{{ t('topQuickMenu.dashboard') }}</span>
-          </router-link>
-          <router-link
-            v-for="(item, index) in visibleTopQuickMenuItems"
-            :key="item.id"
-            :to="quickMenuTarget(item)"
-            class="quick-menu-link quick-menu-optional shrink-0"
-            :class="[
-              `quick-menu-optional-${index + 1}`,
-              isQuickMenuItemActive(item) ? 'quick-menu-link-active' : 'quick-menu-link-idle',
-            ]"
-            :aria-current="isQuickMenuItemActive(item) ? 'page' : undefined"
-            :data-testid="`top-quick-menu-${item.id}`"
+            <Icon name="chevronLeft" size="sm" />
+          </button>
+          <div
+            ref="quickMenuScroll"
+            class="quick-menu-scroll scrollbar-hide relative min-w-0 overflow-x-auto overscroll-x-contain motion-safe:scroll-smooth"
           >
-            <Icon :name="item.icon" size="sm" />
-            <span>{{ t(item.labelKey) }}</span>
-            <span
-              v-if="item.id === 'support_tickets' && supportTicketUnreadCount > 0"
-              class="min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white"
-            >
-              {{ supportTicketUnreadCount > 99 ? '99+' : supportTicketUnreadCount }}
-            </span>
-          </router-link>
+            <div ref="quickMenuItems" class="flex w-max items-center whitespace-nowrap">
+              <router-link
+                :to="dashboardPath"
+                class="quick-menu-link"
+                :class="isQuickMenuPathActive(dashboardPath) ? 'quick-menu-link-active' : 'quick-menu-link-idle'"
+                :aria-current="isQuickMenuPathActive(dashboardPath) ? 'page' : undefined"
+                :title="t('topQuickMenu.dashboard')"
+                data-testid="top-quick-menu-dashboard"
+              >
+                <Icon name="home" size="sm" />
+                <span>{{ t('topQuickMenu.dashboard') }}</span>
+              </router-link>
+              <router-link
+                v-for="item in visibleTopQuickMenuItems"
+                :key="item.id"
+                :to="quickMenuTarget(item)"
+                class="quick-menu-link"
+                :class="isQuickMenuItemActive(item) ? 'quick-menu-link-active' : 'quick-menu-link-idle'"
+                :aria-current="isQuickMenuItemActive(item) ? 'page' : undefined"
+                :data-testid="`top-quick-menu-${item.id}`"
+              >
+                <Icon :name="item.icon" size="sm" />
+                <span>{{ t(item.labelKey) }}</span>
+                <span
+                  v-if="item.id === 'support_tickets' && supportTicketUnreadCount > 0"
+                  class="min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white"
+                >
+                  {{ supportTicketUnreadCount > 99 ? '99+' : supportTicketUnreadCount }}
+                </span>
+              </router-link>
+            </div>
+          </div>
+          <button
+            v-if="quickMenuOverflows"
+            type="button"
+            class="quick-menu-arrow"
+            :aria-label="t('topQuickMenu.scrollRight')"
+            :disabled="menuEdges.right"
+            @click="scrollQuickMenu(1)"
+          >
+            <Icon name="chevronRight" size="sm" />
+          </button>
         </div>
       </nav>
 
       <!-- Right: Docs + Language + Subscriptions + Announcements + Theme + Leaderboard + Balance -->
-      <div class="header-actions flex min-w-0 items-center gap-1 sm:gap-3">
+      <div class="header-actions ml-auto flex min-w-0 items-center gap-1 sm:gap-3">
         <!-- Docs Link -->
         <a
           v-if="docUrl"
@@ -92,18 +116,6 @@
         >
           <Icon name="grid" size="sm" />
           <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
-        </router-link>
-
-        <!-- The configured quick menu is hidden on phones; retain its model entry. -->
-        <router-link
-          v-if="user && modelPlazaEnabled && modelPlazaInQuickMenu"
-          :to="{ path: '/model-plaza', query: { embedded: '1' } }"
-          :title="t('nav.modelPlaza')"
-          :aria-label="t('nav.modelPlaza')"
-          data-testid="model-plaza-mobile-entry"
-          class="flex shrink-0 items-center rounded-lg px-2 py-1.5 text-gray-600 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800 sm:hidden"
-        >
-          <Icon name="grid" size="sm" />
         </router-link>
 
         <SharedCreditMini v-if="user" :key="user.id" :user-id="user.id" class="header-shared-credit shrink-0" />
@@ -189,7 +201,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useElementSize, useScroll } from '@vueuse/core'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
@@ -252,6 +265,34 @@ const visibleTopQuickMenuItems = computed(() =>
 const supportTicketUnreadCount = computed(() =>
   authStore.isAdmin ? supportTicketStore.adminUnreadCount : supportTicketStore.userUnreadCount,
 )
+
+const quickMenuPill = ref<HTMLElement>()
+const quickMenuScroll = ref<HTMLElement>()
+const quickMenuItems = ref<HTMLElement>()
+// Measure before subtracting the arrows, so they disappear as soon as all links fit.
+const { width: pillWidth } = useElementSize(quickMenuPill)
+const { width: itemsWidth } = useElementSize(quickMenuItems)
+const quickMenuOverflows = computed(() => itemsWidth.value > pillWidth.value + 1)
+const { arrivedState: menuEdges, measure: measureMenu } = useScroll(quickMenuScroll)
+
+function scrollQuickMenu(direction: -1 | 1) {
+  const menu = quickMenuScroll.value
+  if (menu) menu.scrollBy({ left: direction * menu.clientWidth * 0.8 })
+}
+
+watch([pillWidth, itemsWidth, () => route.path], () => {
+  const menu = quickMenuScroll.value
+  if (!menu || !quickMenuOverflows.value) return
+  const active = menu.querySelector<HTMLElement>('[aria-current="page"]')
+  if (active) {
+    const start = active.offsetLeft
+    const end = start + active.offsetWidth
+    if (start < menu.scrollLeft) menu.scrollLeft = start
+    else if (end > menu.scrollLeft + menu.clientWidth) menu.scrollLeft = end - menu.clientWidth
+  }
+  measureMenu()
+}, { flush: 'post' })
+
 const availableBalance = computed(() => Number(user.value?.balance))
 const frozenBalance = computed(() => Number(user.value?.frozen_balance ?? 0))
 const totalBalance = computed(() => availableBalance.value + frozenBalance.value)
@@ -342,10 +383,12 @@ function openPurchase() {
   container: app-header / inline-size;
 }
 
-.app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-leading { flex-shrink: 1; }
-.app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-actions { flex-shrink: 0; }
-
 @container app-header (max-width: 56rem) {
+  .header-actions { display: contents; }
+  .header-utilities { margin-inline-start: auto; }
+}
+
+@container app-header (max-width: 66rem) {
   .header-inner:has(.header-shared-credit) .header-model-plaza span,
   .header-inner:has(.header-shared-credit) .header-locale :deep(button > span:nth-child(2)),
   .header-inner:has(.header-shared-credit) .header-locale :deep(button > svg),
@@ -372,15 +415,27 @@ function openPurchase() {
 
 .quick-menu-slot {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 10rem;
   min-width: 0;
   justify-content: center;
-  container-type: inline-size;
 }
+
+.quick-menu-arrow {
+  @apply flex h-7 w-6 shrink-0 items-center justify-center rounded-full text-gray-600 disabled:opacity-30 dark:text-dark-300;
+  @apply enabled:hover:bg-black/5 dark:enabled:hover:bg-white/10;
+}
+
+.quick-menu-scroll {
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left, 0px), black calc(100% - var(--fade-right, 0px)), transparent);
+}
+
+.quick-menu-arrow:enabled + .quick-menu-scroll { --fade-left: 0.875rem; }
+.quick-menu-scroll:has(+ .quick-menu-arrow:enabled) { --fade-right: 0.875rem; }
 
 .quick-menu-link {
   display: flex;
   align-items: center;
+  outline-offset: -2px;
   gap: 0.375rem;
   border-radius: 9999px;
   padding: 0.375rem 0.625rem;
@@ -406,84 +461,19 @@ function openPurchase() {
   @apply bg-black/[0.035] text-gray-900 dark:bg-white/[0.05] dark:text-white;
 }
 
-.quick-menu-dashboard-label,
-.quick-menu-optional {
-  display: none;
-}
-
-@container (min-width: 8rem) {
-  .quick-menu-dashboard-label {
-    display: inline;
-  }
-}
-
-@container (min-width: 15rem) {
-  .quick-menu-optional-1 {
-    display: flex;
-  }
-}
-
-@container (min-width: 25rem) {
-  .quick-menu-optional-2 {
-    display: flex;
-  }
-}
-
-@container (min-width: 35rem) {
-  .quick-menu-optional-3 {
-    display: flex;
-  }
-}
-
 @media (max-width: 639px) {
   /* Keep every action reachable, including at 320px with a long balance. */
+  .header-inner { column-gap: 0.25rem; }
+  .header-leading,
+  .quick-menu-slot,
+  .header-shared-credit { order: -1; }
   .app-header :deep(.btn-icon) { width: 2rem; }
   .header-locale :deep(button > svg) { display: none; }
   .header-balance-icon { display: none; }
-  .header-balance-value { max-width: clamp(2.5rem, calc(100vw - 18rem), 7rem); }
+  .header-balance-value { max-width: clamp(4rem, calc(100vw - 18rem), 7rem); }
 
-  .quick-menu-slot { display: none; }
-
-  .quick-menu-dashboard-label,
-  .quick-menu-optional { display: none; }
-
-  /* Extra header entries share the existing two-row phone layout. */
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-inner {
-    height: auto;
-    min-height: 4rem;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    row-gap: 0.375rem;
-    padding-top: 0.375rem;
-    padding-bottom: 0.375rem;
-  }
-
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-actions {
-    display: contents;
-  }
-
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-leading {
-    grid-row: 1;
-    grid-column: 1;
-  }
-
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-model-plaza,
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) [data-testid="model-plaza-mobile-entry"] {
-    grid-row: 1;
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-shared-credit {
-    grid-row: 1;
-    grid-column: 3;
-    justify-self: end;
-  }
-
-  .app-header:has(.header-shared-credit, [data-testid="header-voting"]) .header-utilities {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    width: 100%;
+  .header-utilities {
+    flex: 1 0 auto;
     justify-content: space-between;
   }
 }

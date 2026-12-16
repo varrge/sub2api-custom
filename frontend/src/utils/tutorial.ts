@@ -4,7 +4,7 @@ import type { ApiKey, ApiKeyModelOptions, GroupPlatform } from '@/types'
 import { modelPolicyAllows } from '@/utils/modelKeyPolicy'
 
 export const tutorialPlatforms: GroupPlatform[] = ['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi', 'zhipu', 'deepseek', 'minimax', 'opencode_go', 'ollama_cloud', 'typesafe', 'command_code', 'cline', 'composite']
-export const tutorialClients = ['claude', 'codex', 'codex-ws', 'gemini', 'grok', 'opencode', 'systemone']
+export const tutorialClients = ['claude', 'codex', 'codex-ws', 'gemini', 'grok', 'opencode', 'systemone', 'video']
 export const safeConfigModel = (value: string) => /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]{0,255}$/.test(value)
 export const safeTutorialEndpoint = (value: string) => /^https?:\/\/[a-zA-Z0-9.\-:[\]]+(\/[a-zA-Z0-9._~%/-]*)?$/.test(value)
 
@@ -15,7 +15,7 @@ export function tutorialClientModelAllowed(model: string, client: string, platfo
   if (/^(gpt-image-|grok-imagine|imagen[-_]|dall-e|sora|veo|doubao-seedance|seedance|text-embedding-|whisper|tts[-_])/.test(id) ||
     /gemini.*image|embedding|rerank/.test(id) ||
     (id.startsWith('gpt-') && /audio|realtime|transcribe|tts/.test(id)) ||
-    id.startsWith('grok-voice')) return false
+    id.startsWith('grok-voice') || id.startsWith('grok-video')) return false
   if (platform === 'antigravity') {
     if (client === 'gemini') return id.startsWith('gemini')
     if (client === 'claude') return !id.startsWith('gemini')
@@ -34,12 +34,12 @@ export function tutorialModels(catalog: ApiKeyModelOptions, groupID: number, key
       (!key.model_group_routes || !Object.prototype.hasOwnProperty.call(key.model_group_routes, m.id) || key.model_group_routes[m.id].includes(groupID)))))
     .map(m => m.id))].sort()
 }
-export interface TutorialPreset { platform: string; group: number | null; model: string; client: string; os: string; route: string }
+export interface TutorialPreset { platform: string; group: number | null; model: string; client: string; os: string; route: string; protocol?: string; mode?: string }
 export function tutorialShareURL(origin: string, preset: TutorialPreset): string {
   const url = new URL('/tutorial', origin)
   // Explicit allowlist: never copy the page query, a selected key ID, or a secret.
-  for (const name of ['platform', 'group', 'model', 'client', 'os', 'route'] as const) {
-    if (preset[name] !== null && preset[name] !== '') url.searchParams.set(name, String(preset[name]))
+  for (const name of ['platform', 'group', 'model', 'client', 'os', 'route', 'protocol', 'mode'] as const) {
+    if (preset[name] != null && preset[name] !== '') url.searchParams.set(name, String(preset[name]))
   }
   return url.toString()
 }

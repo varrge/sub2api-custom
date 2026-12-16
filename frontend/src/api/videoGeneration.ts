@@ -54,8 +54,13 @@ export function supportsVideoGeneration(platform: GroupPlatform | undefined): bo
   return platform === 'grok' || platform === 'openai' || platform === 'composite'
 }
 
-function supportsProtocol(platform: GroupPlatform, protocol: VideoProtocol): boolean {
+export function supportsProtocol(platform: GroupPlatform, protocol: VideoProtocol): boolean {
   return platform === 'composite' || platform === (protocol === 'grok' ? 'grok' : 'openai')
+}
+
+export function videoTaskPaths(protocol: VideoProtocol) {
+  const tasks = protocol === 'grok' ? '/v1/videos' : '/api/v3/contents/generations/tasks'
+  return { tasks, create: protocol === 'grok' ? `${tasks}/generations` : tasks }
 }
 
 export function supportedVideoResolutions(model: string): VideoResolution[] {
@@ -212,7 +217,24 @@ export async function createVideoTask(options: GenerateVideoOptions): Promise<Vi
   }
   const imageURL = publicImageURL || (image ? await fileDataURL(image) : undefined)
   options.signal?.throwIfAborted()
-  const body = protocol === 'grok'
+  const body = videoRequestBody(protocol, options, imageURL)
+  const response = await fetch(buildGatewayUrl(videoTaskPaths(protocol).create), {
+    method: 'POST',
+    headers: { ...authHeaders(options.apiKey), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    redirect: 'error',
+    signal: options.signal,
+  })
+  return taskFromResponse(await responseJSON(response), protocol, '', true)
+}
+
+// Keep the public examples and the studio on the same wire format.
+export function videoRequestBody(
+  protocol: VideoProtocol,
+  options: Pick<GenerateVideoOptions, 'model' | 'prompt' | 'duration' | 'aspectRatio' | 'resolution'>,
+  imageURL?: string,
+) {
+  return protocol === 'grok'
     ? {
       model: options.model.trim(),
       prompt: options.prompt.trim(),
@@ -231,15 +253,6 @@ export async function createVideoTask(options: GenerateVideoOptions): Promise<Vi
       ratio: options.aspectRatio,
       resolution: options.resolution,
     }
-  const path = protocol === 'grok' ? '/v1/videos/generations' : '/api/v3/contents/generations/tasks'
-  const response = await fetch(buildGatewayUrl(path), {
-    method: 'POST',
-    headers: { ...authHeaders(options.apiKey), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    redirect: 'error',
-    signal: options.signal,
-  })
-  return taskFromResponse(await responseJSON(response), protocol, '', true)
 }
 
 export async function getVideoTask(apiKey: string, protocol: VideoProtocol, id: string, signal?: AbortSignal): Promise<VideoTask> {
@@ -249,7 +262,7 @@ export async function getVideoTask(apiKey: string, protocol: VideoProtocol, id: 
   const abort = () => controller.abort(signal?.reason)
   signal?.addEventListener('abort', abort, { once: true })
   const timeout = setTimeout(() => controller.abort(new Error('videoGeneration.pollingTimeout')), 60_000)
-  const prefix = protocol === 'grok' ? '/v1/videos' : '/api/v3/contents/generations/tasks'
+  const prefix = videoTaskPaths(protocol).tasks
   try {
     const response = await fetch(buildGatewayUrl(`${prefix}/${encodeURIComponent(id)}`), {
       headers: authHeaders(apiKey),

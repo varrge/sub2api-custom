@@ -22,6 +22,9 @@ func sampleCatalog() Catalog {
 func TestCatalogValidation(t *testing.T) {
 	c := sampleCatalog()
 	require.NoError(t, c.Validate())
+	c.Articles[0].Client = "video"
+	require.NoError(t, c.Validate())
+	require.Equal(t, "video", c.Published().Articles[0].Client)
 	for _, mutate := range []func(*Catalog){
 		func(c *Catalog) { c.Revision = 0 }, func(c *Catalog) { c.Articles[0].Status = "open" }, func(c *Catalog) { c.Articles[0].Kind = "code" },
 		func(c *Catalog) { c.Articles[0].Client = "unknown" }, func(c *Catalog) { c.Articles[0].Platform = "unknown" }, func(c *Catalog) { c.Articles[0].Title = "  " },
@@ -83,6 +86,7 @@ func TestStoreFeatureGatePublicationAndConcurrentSave(t *testing.T) {
 	require.Equal(t, int64(1), initial.Revision)
 	source := sampleCatalog()
 	source.Articles[0].Title = " 配置 "
+	source.Articles[0].Client = "video"
 	saved, err := s.Save(ctx, source)
 	require.NoError(t, err)
 	require.Equal(t, " 配置 ", source.Articles[0].Title)
@@ -93,6 +97,7 @@ func TestStoreFeatureGatePublicationAndConcurrentSave(t *testing.T) {
 	public, err := s.Get(ctx, false)
 	require.NoError(t, err)
 	require.Len(t, public.Articles, 1)
+	require.Equal(t, "video", public.Articles[0].Client)
 	require.Len(t, public.Routes, 1)
 	admin, err := s.Get(ctx, true)
 	require.NoError(t, err)

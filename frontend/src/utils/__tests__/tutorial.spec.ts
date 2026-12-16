@@ -20,6 +20,7 @@ describe('tutorial permissions and sharing', () => {
       expect(tutorialClientModelAllowed(model, 'codex', 'openai')).toBe(false)
     }
     expect(tutorialClientModelAllowed('gpt-6.1-sol', 'codex', 'openai')).toBe(true)
+    expect(tutorialClientModelAllowed('xai/grok-video-1.5', 'grok', 'grok')).toBe(false)
     expect(tutorialClientModelAllowed('claude-sonnet-4-6', 'gemini', 'antigravity')).toBe(false)
     expect(tutorialClientModelAllowed('gemini-2.5-pro', 'claude', 'antigravity')).toBe(false)
     expect(tutorialClientModelAllowed('gemini-2.5-pro', 'gemini', 'antigravity')).toBe(true)

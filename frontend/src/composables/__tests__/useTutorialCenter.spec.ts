@@ -7,6 +7,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ query: mocks.query }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: { api_base_url: 'https://api.example.com' } }) }))
 vi.mock('@/api/tutorial', () => ({ tutorialAPI: { get: mocks.get } }))
+vi.mock('@/api/client', () => ({ buildGatewayUrl: (path: string) => path }))
 vi.mock('@/api/keys', () => ({ keysAPI: { getById: mocks.key, getModelOptions: mocks.models } }))
 vi.mock('@/api/groups', () => ({ userGroupsAPI: { getAvailable: mocks.groups } }))
 vi.mock('@/api/modelKeyAccess', () => ({ modelKeyAccessAPI: { list: mocks.list } }))
@@ -32,6 +33,82 @@ beforeEach(() => {
   mocks.copy.mockResolvedValue(true)
 })
 describe('tutorial workbench', () => {
+  it('uses only video-enabled groups, permitted models and matching published guides', async () => {
+    mocks.groups.mockResolvedValue([
+      { id: 3, platform: 'openai', allow_image_generation: false },
+      { ...groups[0], allow_image_generation: true },
+      { ...groups[1], allow_image_generation: true }
+    ])
+    mocks.key.mockResolvedValue({ ...key(1), group_ids: [1,2,3], model_allowlist: { enabled: true, mode: 'deny', models: ['seedance-private'] } })
+    mocks.get.mockResolvedValue({ revision: 1, routes: [{ id: 'west', url: 'https://edge.example.com/gateway/v1', platform: 'openai' }], articles: [
+      { id: 'video', client: 'video', kind: 'tutorial', platform: 'openai' },
+      { id: 'codex', client: 'codex', kind: 'tutorial' },
+      { id: 'all', kind: 'faq' }
+    ] })
+    mocks.models.mockResolvedValue({ models: ['gpt-test', 'seedance-2.5-720p', 'seedance-4k', 'seedance-private', 'grok-imagine-video'].map(id => ({ id, group_ids: [1] })) })
+    mocks.query = { key_id: '1', client: 'video', protocol: 'seedance', route: 'west', mode: 'image' }
+    await start()
+    expect(d.groups.map(g => g.id)).toEqual([1])
+    expect(d.models).toEqual(['seedance-2.5-720p'])
+    expect(d.endpoint).toBe('https://edge.example.com/gateway')
+    expect(d.imageMode).toBe(true)
+    expect(d.guides.map(a => a.id)).toEqual(['video'])
+    expect(d.faqs.map(a => a.id)).toEqual(['all'])
+    expect(d.files).toEqual([])
+    expect(d.exampleKey).toBe('YOUR_API_KEY')
+    d.revealKey = true
+    expect(d.exampleKey).toBe('sk-test-1')
+    await d.share()
+    const url = new URL(mocks.copy.mock.calls[0][0])
+    expect(Object.fromEntries(url.searchParams)).toEqual({ client: 'video', protocol: 'seedance', mode: 'image', route: 'west', group: '1', model: 'seedance-2.5-720p', platform: 'openai' })
+    d.protocol = 'grok'; await flushPromises()
+    expect(d.group).toBeUndefined()
+    expect(d.models).toEqual([])
+    expect(d.exampleKey).toBe('YOUR_API_KEY')
+    expect(d.ready).toBe(false)
+    d.video = false; await flushPromises()
+    d.groupID = 1; await flushPromises()
+    expect(d.models).toEqual(['gpt-test'])
+    expect(d.guides.map(a => a.id)).toEqual(['codex'])
+  })
+  it('restores Grok 1.5 and switches protocols within the same composite group', async () => {
+    mocks.groups.mockResolvedValue([{ id: 1, platform: 'composite', allow_image_generation: true }])
+    mocks.models.mockResolvedValue({ models: ['grok-imagine-video', 'grok-imagine-video-1.5', 'seedance-2.0'].map(id => ({ id, group_ids: [1] })) })
+    mocks.query = { client: 'video', protocol: 'grok', model: 'grok-imagine-video-1.5', group: '1' }
+    await start()
+    expect(d.model).toBe('grok-imagine-video-1.5')
+    expect(d.requiresImage).toBe(true)
+    expect(d.imageMode).toBe(true)
+    d.protocol = 'seedance'; await flushPromises()
+    expect(d.model).toBe('seedance-2.0')
+    expect(d.imageMode).toBe(false)
+    expect(d.ready).toBe(true)
+  })
+  it('preserves a chosen resolution across key loading only if the new key allows it', async () => {
+    mocks.groups.mockResolvedValue([{ ...groups[0], allow_image_generation: true }])
+    mocks.models.mockResolvedValue({ models: ['seedance-1080p', 'seedance-720p'].map(id => ({ id, group_ids: [1] })) })
+    mocks.query = { client: 'video' }
+    await start()
+    d.model = 'seedance-720p'
+    d.selectedKeyId = 1
+    expect(d.canShare).toBe(false)
+    await flushPromises()
+    expect(d.model).toBe('seedance-720p')
+    mocks.key.mockResolvedValue({ ...key(2), model_group_routes: { 'seedance-720p': [] } })
+    d.selectedKeyId = 2; await flushPromises()
+    expect(d.models).toEqual(['seedance-1080p'])
+    expect(d.model).toBe('seedance-1080p')
+  })
+  it('restores a video model when the group catalog arrives before the selected key', async () => {
+    mocks.groups.mockResolvedValue([{ ...groups[0], allow_image_generation: true }])
+    mocks.models.mockResolvedValue({ models: ['seedance-1080p', 'seedance-720p'].map(id => ({ id, group_ids: [1] })) })
+    mocks.query = { client: 'video', key_id: '1', group: '1', model: 'seedance-720p' }
+    let finish!: (value: ApiKey) => void
+    mocks.key.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    await start()
+    finish(key(1)); await flushPromises()
+    expect(d.model).toBe('seedance-720p')
+  })
   it('restores a shared preset and never includes key material in a shared link', async () => {
     mocks.query = { key_id: '1', platform: 'gemini', group: '2', client: 'gemini', os: 'powershell', model: 'gemini-test' }
     await start()

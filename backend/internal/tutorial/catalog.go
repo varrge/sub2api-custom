@@ -74,7 +74,7 @@ func (c *Catalog) Validate() error {
 		a.Title = strings.TrimSpace(a.Title)
 		if !idPattern.MatchString(a.ID) || seen[a.ID] || a.Title == "" || utf8.RuneCountInString(a.Title) > 120 ||
 			!validPlatform(a.Platform) || !validStatus(a.Status) || (a.Kind != "tutorial" && a.Kind != "faq") ||
-			!slices.Contains([]string{"", "claude", "codex", "codex-ws", "gemini", "grok", "opencode", "systemone"}, a.Client) ||
+			!slices.Contains([]string{"", "claude", "codex", "codex-ws", "gemini", "grok", "opencode", "systemone", "video"}, a.Client) ||
 			len(a.Markdown) > 512*1024 || (a.Status == "published" && strings.TrimSpace(a.Markdown) == "") || a.Order < -10000 || a.Order > 10000 {
 			return ErrInvalid
 		}

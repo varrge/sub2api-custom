@@ -258,3 +258,51 @@ func TestRunnerScheduledPollTimeout(t *testing.T) {
 		require.Contains(t, string(last.Probes), "running")
 	})
 }
+
+func TestRunnerCompletesWithNullSkippedAndNullInitialProbes(t *testing.T) {
+	s := newRunStore()
+	s.req.IQVisionOnly = true
+	var polls atomic.Int32
+	r := testRunner(t, s, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = io.WriteString(w, `{
+				"id":"audit-iqv",
+				"report_id":"0123456789abcdef0123456789abcdef",
+				"status":"queued",
+				"sections":["iq","vision"],
+				"skipped":null,
+				"poll_url":"/api/v1/audits/audit-iqv",
+				"report_url":"/history?id=0123456789abcdef0123456789abcdef",
+				"expires_at":1798804800
+			}`)
+			return
+		}
+		if polls.Add(1) == 1 {
+			_, _ = io.WriteString(w, `{"id":"audit-iqv","status":"running","probes":null,"verdict":null,"cert":null}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{
+			"id":"audit-iqv",
+			"report_id":"0123456789abcdef0123456789abcdef",
+			"report_url":"/history?id=0123456789abcdef0123456789abcdef",
+			"status":"done",
+			"model":"gpt-6.3-astra",
+			"created_at":"2026-12-18T08:02:18Z",
+			"expires_at":1798804800,
+			"probes":[{"id":"vision","status":"done","ms":2100}],
+			"verdict":{"total":{"mode":"ability","score":92,"max":100},"capability":{"score":92,"max":100}}
+		}`)
+	})
+	runAndWait(t, r, s)
+	require.Len(t, s.records, 3)
+	require.JSONEq(t, `[]`, string(s.records[0].Skipped))
+	require.Equal(t, "done", s.records[2].Status)
+	require.Equal(t, "ability", s.records[2].TotalMode)
+	require.NotNil(t, s.records[2].TotalScore)
+	require.Equal(t, 92, *s.records[2].TotalScore)
+
+	// Arbitrary internal errors must never leak raw error text into sanitized log reasons.
+	require.Equal(t, "internal_error", safeAuditErrorReason(errors.New(s.req.APIKey)))
+	require.Equal(t, "unexpected_status", safeAuditErrorReason(diagErr(errUnavailable, "unexpected_status", 502)))
+}

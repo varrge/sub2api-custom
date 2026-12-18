@@ -321,3 +321,63 @@ func TestChanshuiRejectsMismatchedReports(t *testing.T) {
 	require.ErrorIs(t, record.applyPoll(AuditPollResponse{ReportID: "cccccccccccccccc", Verdict: json.RawMessage(`{}`)}), errResponse)
 	require.Equal(t, "0123456789abcdef", record.ReportID)
 }
+
+func TestChanshuiAcceptsNullOptionalJSONFieldsAndNewSections(t *testing.T) {
+	req := testRequest()
+	req.IQVisionOnly = true
+	req.Sections = []string{"tokenizer", "identity_signals", "iq", "vision"}
+	payload, err := req.payload()
+	require.NoError(t, err)
+	require.Contains(t, string(payload), `"tokenizer"`)
+	require.Contains(t, string(payload), `"identity_signals"`)
+
+	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case auditsPath:
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = io.WriteString(w, `{
+				"id":"b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"report_id":"b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"status":"queued",
+				"sections":["iq","vision"],
+				"skipped":null,
+				"poll_url":"/api/v1/audits/b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"report_url":"/history?id=b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"expires_at":1798804800
+			}`)
+		case auditsPath + "/b6c1d0e29f4a4780a1b2c3d4e5f60718":
+			_, _ = io.WriteString(w, `{
+				"id":"b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"report_id":"b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"report_url":"/history?id=b6c1d0e29f4a4780a1b2c3d4e5f60718",
+				"status":"running",
+				"model":"gpt-6.3-astra",
+				"created_at":"2026-12-18T08:02:18Z",
+				"expires_at":1798804800,
+				"probes":null,
+				"verdict":null,
+				"cert": null
+			}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	created, err := client.CreateAudit(t.Context(), req)
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(created.Skipped))
+
+	poll, err := client.PollAudit(t.Context(), created.PollURL)
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(poll.Probes))
+	require.JSONEq(t, `{}`, string(poll.Verdict))
+	require.Nil(t, poll.Cert)
+
+	// Non-null wrong JSON types must still be rejected with a static diagnostic reason.
+	badClient := testClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"id":"audit-1","report_id":"0123456789abcdef","report_url":"/history?id=0123456789abcdef","status":"queued","sections":["iq"],"skipped":{},"poll_url":"/api/v1/audits/audit-1","expires_at":1798804800}`)
+	})
+	_, err = badClient.CreateAudit(t.Context(), req)
+	require.ErrorIs(t, err, errResponse)
+	require.Equal(t, "invalid_skipped_json", safeAuditErrorReason(err))
+}

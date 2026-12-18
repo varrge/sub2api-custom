@@ -16,6 +16,8 @@ export type EvaluationSectionId =
   | 'cache'
   | 'tools'
   | 'web'
+  | 'tokenizer'
+  | 'identity_signals'
   | 'knowledge'
   | 'token_inflation'
   | 'thinking'
@@ -42,6 +44,8 @@ export const EVALUATION_SECTIONS: readonly EvaluationSectionMeta[] = [
   { id: 'fingerprint', category: 'authenticity', badge: 'scored' },
   { id: 'injection', category: 'authenticity', badge: 'scored' },
   { id: 'cache', category: 'authenticity', badge: 'scored' },
+  { id: 'tokenizer', category: 'authenticity', badge: 'unscored' },
+  { id: 'identity_signals', category: 'authenticity', badge: 'unscored' },
   { id: 'gpt_official', category: 'authenticity', badge: 'gpt' },
   { id: 'deepseek_official', category: 'authenticity', badge: 'deepseek' },
   { id: 'kimi_kvv', category: 'authenticity', badge: 'kimi' },
@@ -210,6 +214,8 @@ export interface EvaluationVerdict {
   cache?: Record<string, unknown> | null
   tools?: Record<string, unknown> | null
   web?: Record<string, unknown> | null
+  tokenizer?: Record<string, unknown> | null
+  identity_signals?: Record<string, unknown> | null
   knowledge?: Record<string, unknown> | null
   thinking?: Record<string, unknown> | null
   deepseek_official?: Record<string, unknown> | null

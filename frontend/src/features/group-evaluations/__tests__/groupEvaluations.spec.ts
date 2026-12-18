@@ -14,6 +14,8 @@ import GroupEvaluationEntries from '../GroupEvaluationEntries.vue'
 import GroupEvaluationSettingsPanel from '../GroupEvaluationSettingsPanel.vue'
 import {
   emptyEvaluationSummary,
+  extractSectionCards,
+  extractTotalParts,
   recentEvaluationRecords,
   scoreDeltaAt,
 } from '../evaluationHistory'
@@ -275,6 +277,66 @@ describe('evaluation history helpers & safe preview', () => {
     expect(preview).not.toContain('evil.test')
     expect(preview).toContain('Safe')
   })
+
+  it('extracts chanshui integrity.Part breakdown (contribution/coefficient) and new tokenizer/identity_signals cards', () => {
+    const parts = extractTotalParts({
+      total: {
+        mode: 'channel',
+        score: 88,
+        max: 100,
+        parts: [
+          {
+            key: 'fingerprint',
+            label: '模型指纹归因',
+            applicable: true,
+            known: true,
+            points: 100,
+            max_points: 100,
+            weight: 36,
+            coefficient: 60,
+            contribution: 60,
+          },
+          {
+            key: 'gpt_official',
+            label: 'GPT 官方协议',
+            applicable: true,
+            known: true,
+            points: 7,
+            max_points: 10,
+            weight: 10,
+            coefficient: 40,
+            contribution: 28,
+          },
+          {
+            key: 'thinking',
+            label: '思维链回传',
+            applicable: false,
+            known: false,
+            coefficient: 0,
+            contribution: 0,
+          },
+        ],
+      },
+    })
+    expect(parts).toHaveLength(2)
+    expect(parts[0]).toMatchObject({ key: 'fingerprint', name: '模型指纹归因', score: 60, max: 60, percent: 100, status: 'pass' })
+    expect(parts[1]).toMatchObject({ key: 'gpt_official', name: 'GPT 官方协议', score: 28, max: 40, percent: 70, status: 'warn' })
+
+    const cards = extractSectionCards(
+      makeRecord(99, {
+        verdict: {
+          tokenizer: { status: 'pass', summary: 'o200k_base matched' },
+          identity_signals: { status: 'ok', summary: 'Official OpenAI headers' },
+        },
+        probes: [
+          { id: 'tokenizer', status: 'done', ms: 420 },
+          { id: 'identity_signals', status: 'done', ms: 610 },
+        ],
+      }),
+    )
+    expect(cards.map(c => c.id)).toContain('tokenizer')
+    expect(cards.map(c => c.id)).toContain('identity_signals')
+  })
 })
 
 describe('Scheme A status entries -> Scheme B detail dialog', () => {
@@ -362,7 +424,7 @@ describe('Scheme A admin settings panel (all platforms + 60s rate limit guard)',
     wrappers.push(wrapper)
     await flushPromises()
 
-    expect(EVALUATION_SECTIONS).toHaveLength(14)
+    expect(EVALUATION_SECTIONS).toHaveLength(16)
     expect(wrapper.get('[data-testid="rate-limit-banner"]').text()).toContain('Ready')
 
     // Select non-OpenAI DeepSeek group — fully configurable!

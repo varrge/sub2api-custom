@@ -257,6 +257,8 @@ export default {
       cache: '前缀缓存读写',
       tools: '原生工具调用',
       web: '原生联网搜索',
+      tokenizer: '分词器探测',
+      identity_signals: 'API 物理身份',
       knowledge: '知识截止日期',
       token_inflation: 'Token 膨胀检测',
       thinking: '思维链回传',

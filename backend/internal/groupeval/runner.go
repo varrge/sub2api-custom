@@ -88,11 +88,45 @@ func (r *Runner) Start(ctx context.Context, id int64, scheduled bool, req RunReq
 	return nil
 }
 
+func safeAuditErrorReason(err error) string {
+	var diag *diagnosticError
+	if errors.As(err, &diag) && diag.reason != "" {
+		return diag.reason
+	}
+	var rate *RateLimitError
+	switch {
+	case errors.As(err, &rate):
+		return "rate_limited"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "deadline_exceeded"
+	case errors.Is(err, ErrInvalid):
+		return "invalid"
+	case errors.Is(err, ErrNotFound):
+		return "not_found"
+	case errors.Is(err, ErrBudget):
+		return "budget_exceeded"
+	case errors.Is(err, ErrDisabled):
+		return "disabled"
+	case errors.Is(err, ErrBusy):
+		return "busy"
+	case errors.Is(err, ErrConflict):
+		return "conflict"
+	case errors.Is(err, errResponse):
+		return "invalid_response"
+	case errors.Is(err, errUnavailable):
+		return "service_unavailable"
+	default:
+		return "internal_error"
+	}
+}
+
 func (r *Runner) execute(claim Claim) {
 	started := time.Now()
 	record := AuditRecord{GroupID: claim.GroupID, Model: claim.Model, Protocol: claim.Protocol, Preset: claim.Preset, Sections: claim.Sections,
 		Skipped: json.RawMessage(`[]`), Verdict: json.RawMessage(`{}`), Probes: json.RawMessage(`[]`)}
-	err := r.audit(claim, &record, started)
+	stage, err := r.audit(claim, &record, started)
 	if err != nil {
 		// Final writes must survive a poll timeout or shutdown cancellation.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -112,6 +146,20 @@ func (r *Runner) execute(claim Claim) {
 			record.Error = "检测不存在或已过期"
 		}
 		record.DurationMS = time.Since(started).Milliseconds()
+		logAttrs := []any{
+			"group_id", claim.GroupID,
+			"stage", stage,
+			"reason", safeAuditErrorReason(err),
+			"status", record.Status,
+			"duration_ms", record.DurationMS,
+		}
+		var diag *diagnosticError
+		if errors.As(err, &diag) && diag.status != 0 {
+			logAttrs = append(logAttrs, "http_status", diag.status)
+		} else if rate != nil && rate.StatusCode != 0 {
+			logAttrs = append(logAttrs, "http_status", rate.StatusCode)
+		}
+		slog.Warn("group_evaluation.audit_failed", logAttrs...)
 		if record.ID == 0 {
 			err = r.store.InsertAudit(ctx, claim, &record)
 		} else {
@@ -129,19 +177,19 @@ func (r *Runner) execute(claim Claim) {
 	}
 }
 
-func (r *Runner) audit(claim Claim, record *AuditRecord, started time.Time) error {
+func (r *Runner) audit(claim Claim, record *AuditRecord, started time.Time) (string, error) {
 	ctx, cancel := context.WithTimeout(r.ctx, 45*time.Second)
 	defer cancel()
 	if ctx.Err() != nil || !r.enabled(ctx) {
-		return context.Canceled
+		return "preflight", context.Canceled
 	}
 	req, err := r.store.Prepare(ctx, claim)
 	if err != nil {
-		return err
+		return "prepare", err
 	}
 	created, err := r.client.createAudit(ctx, req, func() error { return r.store.ConsumeRequest(ctx, claim) })
 	if err != nil {
-		return err
+		return "create", err
 	}
 	record.AuditID, record.ReportID, record.ReportURL, record.PollURL = created.ID, created.ReportID, created.ReportURL, created.PollURL
 	record.Status, record.Sections, record.Skipped = created.Status, created.Sections, created.Skipped
@@ -152,7 +200,7 @@ func (r *Runner) audit(claim Claim, record *AuditRecord, started time.Time) erro
 		record.ExpiresAt = new(time.Unix(created.ExpiresAt, 0))
 	}
 	if err = r.store.InsertAudit(ctx, claim, record); err != nil {
-		return err
+		return "insert", err
 	}
 	cancel()
 	pollCtx, stop := context.WithTimeout(r.ctx, min(time.Duration(claim.TimeoutSeconds+120)*time.Second, 14*time.Minute))
@@ -162,28 +210,28 @@ func (r *Runner) audit(claim Claim, record *AuditRecord, started time.Time) erro
 	for {
 		select {
 		case <-pollCtx.Done():
-			return pollCtx.Err()
+			return "poll", pollCtx.Err()
 		case <-ticker.C:
 		}
 		poll, err := r.client.pollAudit(pollCtx, created.PollURL, req.APIKey)
 		if err != nil {
-			return err
+			return "poll", err
 		}
 		if poll.ID != "" && poll.ID != created.ID {
-			return errResponse
+			return "poll", diagErr(errResponse, "mismatched_audit_id", 200)
 		}
 		// Keep the last persisted snapshot if the new payload cannot be stored.
 		next := *record
 		if err = next.applyPoll(poll); err != nil {
-			return err
+			return "apply", err
 		}
 		next.DurationMS = time.Since(started).Milliseconds()
 		if err = r.store.UpdateAuditProgress(pollCtx, claim, next); err != nil {
-			return err
+			return "update", err
 		}
 		*record = next
 		if record.Status != "running" && record.Status != "queued" {
-			return nil
+			return "", nil
 		}
 	}
 }

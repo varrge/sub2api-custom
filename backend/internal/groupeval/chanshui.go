@@ -19,7 +19,7 @@ import (
 const (
 	defaultChanshuiBase = "https://chanshui.dev"
 	auditsPath          = "/api/v1/audits"
-	maxResponseBytes    = 1 << 20
+	maxResponseBytes    = 4 << 20
 )
 
 var (
@@ -29,6 +29,30 @@ var (
 	errResponse      = errors.New("invalid audit service response")
 	errUnavailable   = errors.New("audit service unavailable")
 )
+
+type diagnosticError struct {
+	base   error
+	reason string
+	status int
+}
+
+func (e *diagnosticError) Error() string { return e.base.Error() }
+func (e *diagnosticError) Unwrap() error { return e.base }
+
+func diagErr(base error, reason string, status int) error {
+	return &diagnosticError{base: base, reason: reason, status: status}
+}
+
+func normalizeJSONField(raw json.RawMessage, fallback string) json.RawMessage {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		if fallback == "" {
+			return nil
+		}
+		return json.RawMessage(fallback)
+	}
+	return trimmed
+}
 
 type Client struct {
 	baseURL string
@@ -240,16 +264,16 @@ func (c *Client) do(ctx context.Context, path string, body []byte, key string, d
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return errUnavailable
+		return diagErr(errUnavailable, "transport_error", 0)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		return limited(resp.StatusCode, retryAfter(resp.Header.Get("Retry-After")))
 	case http.StatusBadRequest:
-		return ErrInvalid
+		return diagErr(ErrInvalid, "bad_request", resp.StatusCode)
 	case http.StatusNotFound, http.StatusGone:
-		return ErrNotFound
+		return diagErr(ErrNotFound, "not_found", resp.StatusCode)
 	case http.StatusConflict:
 		if result, ok := dst.(*VerifyReportResult); ok {
 			var pending struct {
@@ -260,18 +284,29 @@ func (c *Client) do(ctx context.Context, path string, body []byte, key string, d
 				result.Status = pending.Status
 			}
 		}
-		return ErrConflict
+		return diagErr(ErrConflict, "conflict", resp.StatusCode)
 	}
 	if resp.StatusCode != expected {
-		return errUnavailable
+		return diagErr(errUnavailable, "unexpected_status", resp.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if err != nil || len(data) > maxResponseBytes || !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) ||
-		!safeResponse(data, key) || json.Unmarshal(data, dst) != nil {
-		return errResponse
+	if err != nil {
+		return diagErr(errResponse, "read_body_error", resp.StatusCode)
+	}
+	if len(data) > maxResponseBytes {
+		return diagErr(errResponse, "response_too_large", resp.StatusCode)
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
+		return diagErr(errResponse, "non_object_json", resp.StatusCode)
+	}
+	if !safeResponse(data, key) {
+		return diagErr(errResponse, "unsafe_response", resp.StatusCode)
+	}
+	if json.Unmarshal(data, dst) != nil {
+		return diagErr(errResponse, "json_decode_error", resp.StatusCode)
 	}
 	return nil
 }
@@ -290,16 +325,17 @@ func (c *Client) createAudit(ctx context.Context, req CreateAuditRequest, before
 		return CreateAuditResponse{}, err
 	}
 	if !pollPathPattern.MatchString(out.PollURL) || out.ID == "" || len(out.ID) > 64 || len(out.ReportID) > 64 || !validStatus(out.Status) {
-		return CreateAuditResponse{}, errResponse
+		return CreateAuditResponse{}, diagErr(errResponse, "invalid_create_fields", http.StatusAccepted)
 	}
-	if out.Skipped == nil {
-		out.Skipped = json.RawMessage(`[]`)
-	}
+	out.Skipped = normalizeJSONField(out.Skipped, `[]`)
 	if out.Skipped[0] != '[' {
-		return CreateAuditResponse{}, errResponse
+		return CreateAuditResponse{}, diagErr(errResponse, "invalid_skipped_json", http.StatusAccepted)
 	}
 	out.ReportURL, err = c.reportURL(out.ReportURL)
-	return out, err
+	if err != nil {
+		return CreateAuditResponse{}, diagErr(errResponse, "invalid_report_url", http.StatusAccepted)
+	}
+	return out, nil
 }
 
 func (c *Client) PollAudit(ctx context.Context, pollURL string) (AuditPollResponse, error) {
@@ -314,32 +350,29 @@ func (c *Client) pollAudit(ctx context.Context, pollURL, key string) (AuditPollR
 	if err := c.do(ctx, pollURL, nil, key, &out, nil); err != nil {
 		return AuditPollResponse{}, err
 	}
-	if out.Probes == nil {
-		out.Probes = json.RawMessage(`[]`)
-	}
-	if out.Verdict == nil {
-		out.Verdict = json.RawMessage(`{}`)
-	}
-	if string(out.Cert) == "null" {
-		out.Cert = nil
-	}
+	out.Probes = normalizeJSONField(out.Probes, `[]`)
+	out.Verdict = normalizeJSONField(out.Verdict, `{}`)
+	out.Cert = normalizeJSONField(out.Cert, "")
 	if !validStatus(out.Status) || len(out.ReportID) > 64 || out.Probes[0] != '[' || out.Verdict[0] != '{' || (out.Cert != nil && out.Cert[0] != '{') {
-		return AuditPollResponse{}, errResponse
+		return AuditPollResponse{}, diagErr(errResponse, "invalid_poll_fields", http.StatusOK)
 	}
 	if out.Cert != nil {
 		var cert struct {
 			VerifyURL string `json:"verify_url"`
 		}
 		if json.Unmarshal(out.Cert, &cert) != nil {
-			return AuditPollResponse{}, errResponse
+			return AuditPollResponse{}, diagErr(errResponse, "invalid_cert_json", http.StatusOK)
 		}
 		if _, err := c.reportURL(cert.VerifyURL); err != nil {
-			return AuditPollResponse{}, err
+			return AuditPollResponse{}, diagErr(errResponse, "invalid_cert_verify_url", http.StatusOK)
 		}
 	}
 	report, err := c.reportURL(out.ReportURL)
+	if err != nil {
+		return AuditPollResponse{}, diagErr(errResponse, "invalid_report_url", http.StatusOK)
+	}
 	out.ReportURL = report
-	return out, err
+	return out, nil
 }
 
 func (c *Client) VerifyReport(ctx context.Context, reportID, sig string) (VerifyReportResult, error) {
@@ -352,12 +385,12 @@ func (c *Client) VerifyReport(ctx context.Context, reportID, sig string) (Verify
 	}
 	var out VerifyReportResult
 	err := c.do(ctx, path, nil, "", &out, nil)
-	switch err {
-	case ErrNotFound:
+	switch {
+	case errors.Is(err, ErrNotFound):
 		return VerifyReportResult{Error: "报告不存在或已过期"}, nil
-	case ErrConflict:
+	case errors.Is(err, ErrConflict):
 		return VerifyReportResult{Status: out.Status, Error: "检测尚未完成，暂未签发证书"}, nil
-	case nil:
+	case err == nil:
 	default:
 		return VerifyReportResult{}, err
 	}

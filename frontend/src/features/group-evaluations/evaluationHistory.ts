@@ -180,12 +180,26 @@ export function extractTotalParts(verdict?: EvaluationVerdict | null): Normalize
   const result: NormalizedTotalPart[] = []
   rawParts.forEach((raw, idx) => {
     if (!raw || typeof raw !== 'object') return
-    const scoreVal = typeof raw.score === 'number' ? raw.score : Number(raw.score)
-    const maxVal = typeof raw.max === 'number'
-      ? raw.max
-      : typeof raw.weight === 'number'
-        ? raw.weight
-        : Number(raw.max ?? raw.weight ?? 0)
+    if (raw.applicable === false) return
+    let scoreVal = Number.NaN
+    let maxVal = Number.NaN
+    if (typeof raw.score === 'number') {
+      scoreVal = raw.score
+      maxVal = typeof raw.max === 'number'
+        ? raw.max
+        : typeof raw.weight === 'number'
+          ? raw.weight
+          : Number(raw.max ?? raw.weight ?? 0)
+    } else if (typeof raw.contribution === 'number' && typeof raw.coefficient === 'number' && raw.coefficient > 0) {
+      scoreVal = raw.contribution
+      maxVal = raw.coefficient
+    } else if (typeof raw.points === 'number' && typeof raw.max_points === 'number' && raw.max_points > 0) {
+      scoreVal = raw.points
+      maxVal = raw.max_points
+    } else {
+      scoreVal = Number(raw.score ?? raw.contribution ?? raw.points)
+      maxVal = Number(raw.max ?? raw.coefficient ?? raw.max_points ?? raw.weight ?? 0)
+    }
     if (!Number.isFinite(scoreVal) || !Number.isFinite(maxVal) || maxVal <= 0) return
     const key = String(raw.id || raw.section || raw.key || idx)
     const name = String(raw.name || raw.label || raw.title || raw.id || key)
@@ -196,6 +210,7 @@ export function extractTotalParts(verdict?: EvaluationVerdict | null): Normalize
     if (['pass', 'passed', 'ok', 'normal', 'healthy', 'done'].includes(rawStatus)) status = 'pass'
     else if (['warn', 'warning', 'degraded', 'partial'].includes(rawStatus)) status = 'warn'
     else if (['fail', 'failed', 'error', 'bad', 'critical'].includes(rawStatus)) status = 'fail'
+    else if (raw.known === false) status = 'warn'
     else status = percent >= 85 ? 'pass' : percent >= 60 ? 'warn' : 'fail'
     result.push({ key, name, score: scoreVal, max: maxVal, percent, status, note })
   })

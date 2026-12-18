@@ -109,7 +109,7 @@ func validateOptions(model, protocol string, timeout int, preset string, section
 			return nil
 		case "thinking":
 			continue
-		case "fingerprint", "injection", "cache", "tools", "web", "knowledge", "token_inflation", "deepseek_official", "kimi_kvv", "gpt_official", "iq", "vision", "pelican":
+		case "fingerprint", "injection", "cache", "tools", "web", "tokenizer", "identity_signals", "knowledge", "token_inflation", "deepseek_official", "kimi_kvv", "gpt_official", "iq", "vision", "pelican":
 			thinkingOnly = false
 		default:
 			return ErrInvalid

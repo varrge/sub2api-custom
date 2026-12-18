@@ -262,6 +262,8 @@ export default {
       cache: 'Prefix cache R/W',
       tools: 'Native tool use',
       web: 'Native web search',
+      tokenizer: 'Tokenizer probe',
+      identity_signals: 'API physical identity',
       knowledge: 'Knowledge cutoff',
       token_inflation: 'Token inflation',
       thinking: 'Thinking chain',

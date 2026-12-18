@@ -202,11 +202,50 @@ describe('RelayPulseMatrix group evaluation actions', () => {
         },
         healthMode: 'overall',
         evaluationGroupIds: [7, 0],
+        evaluationGroups: [
+          {
+            group_id: 7,
+            group_name: 'Visible group',
+            group_platform: 'anthropic',
+            enabled: true,
+            automatic: false,
+            interval_seconds: 3600,
+            model: 'claude-sonnet-5',
+            protocol: 'auto',
+            preset: 'standard',
+            sections: [],
+            show_report_link: true,
+            last_run_at: '2026-12-18T03:00:00Z',
+            next_run_at: null,
+            running: false,
+            summary: {
+              total_runs: 1,
+              completed_runs: 1,
+              error_runs: 0,
+              latest_status: 'done',
+              latest_at: '2026-12-18T03:00:00Z',
+              latest_mode: 'channel',
+              latest_score: 96,
+              latest_max: 100,
+              previous_score: null,
+              latest_capability_score: 86,
+              latest_capability_max: 100,
+              latest_inflation_status: 'normal',
+              latest_input_inflation_pct: 3.1,
+              latest_output_inflation_pct: 4.0,
+              latest_has_cert: true,
+              latest_cert_no: 'CS-TEST',
+              latest_preset: 'standard',
+              latest_report_url: 'https://chanshui.dev/history?id=1',
+            },
+          },
+        ],
       },
     })
 
     const buttons = wrapper.findAll('.dimension-cell button')
     expect(buttons).toHaveLength(2)
+    expect(buttons[0].text()).toContain('groupEvaluations.scoreUnit')
     await buttons[0].trigger('click')
     await buttons[1].trigger('click')
     expect(wrapper.emitted('evaluate')).toEqual([[7], [7]])

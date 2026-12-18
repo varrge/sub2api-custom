@@ -1,116 +1,116 @@
 package groupeval
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestEvaluationValidation(t *testing.T) {
-	base := DefaultConfig(1, "Test")
-	base.Model, base.Enabled = "gpt-test", true
-	require.NoError(t, base.Validate())
-	for _, change := range []func(*Config){
-		func(c *Config) { c.IntervalSeconds = 9 }, func(c *Config) { c.IntervalSeconds = 86401 },
-		func(c *Config) { c.Model = "" }, func(c *Config) { c.Effort = "invalid" },
-		func(c *Config) { c.Runs = 11 }, func(c *Config) { c.DailyLimit = 2 },
-		func(c *Config) { c.CandyEnabled = false },
+func TestConfigValidationAndDefaults(t *testing.T) {
+	c := DefaultConfig(7, "Group")
+	require.NoError(t, c.Validate())
+	require.Equal(t, 3600, c.IntervalSeconds)
+	require.Equal(t, 24, c.DailyLimit)
+	require.Equal(t, "fast", c.Preset)
+	require.Equal(t, "auto", c.Protocol)
+	require.Equal(t, 360, c.TimeoutSeconds)
+	require.True(t, c.ShowReportLink)
+	for _, mutate := range []func(*Config){
+		func(c *Config) { c.GroupID = 0 },
+		func(c *Config) { c.Revision = -1 },
+		func(c *Config) { c.Enabled = true },
+		func(c *Config) { c.Automatic = true },
+		func(c *Config) { c.IntervalSeconds = 59 },
+		func(c *Config) { c.IntervalSeconds = 86401 },
+		func(c *Config) { c.DailyLimit = 0 },
+		func(c *Config) { c.DailyLimit = 201 },
+		func(c *Config) { c.Model = strings.Repeat("x", 201) },
+		func(c *Config) { c.Model = "\rhidden" },
+		func(c *Config) { c.Model = "test\n" },
+		func(c *Config) { c.APIKey = "bad\x00" },
+		func(c *Config) { c.BaseURL = "https://" },
+		func(c *Config) { c.BaseURL = "https://user:pass@host" },
+		func(c *Config) { c.BaseURL = "https://host?a=b" },
+		func(c *Config) { c.BaseURL = "bad" },
 	} {
-		c := base
-		change(&c)
-		require.ErrorIs(t, c.Validate(), ErrInvalid)
+		candidate := c
+		mutate(&candidate)
+		require.ErrorIs(t, candidate.Validate(), ErrInvalid)
 	}
-
-	// Internal-only admin config (Enabled=false) can configure models/tests or automatic scheduling independently.
-	internal := DefaultConfig(2, "Internal")
-	internal.Enabled = false
-	internal.Model = "gpt-5"
-	require.NoError(t, internal.Validate())
-
-	internalAuto := internal
-	internalAuto.Automatic = true
-	require.NoError(t, internalAuto.Validate())
-
-	internalAutoMissingModel := internalAuto
-	internalAutoMissingModel.Model = ""
-	require.ErrorIs(t, internalAutoMissingModel.Validate(), ErrInvalid)
-
-	// Public() redacts disabled kind summary and internal budget fields.
-	pubCfg := DefaultConfig(3, "Public")
-	pubCfg.Enabled = true
-	pubCfg.CandyEnabled = true
-	pubCfg.PelicanEnabled = false
-	pubCfg.UsedRequests = 7
-	pubCfg.Summary = Summary{
-		CandyTotal: 3, CandyEvaluated: 3, CandyPassed: 2, CandyLastStatus: "mismatch",
-		PelicanTotal: 2, PelicanGenerated: 2, PelicanLastStatus: "generated",
+	c.Model = " Claude-test "
+	c.Automatic = true
+	c.IntervalSeconds, c.DailyLimit, c.TimeoutSeconds = 60, 1, 10
+	c.Sections = strings.Fields("fingerprint injection cache tools web knowledge token_inflation thinking deepseek_official kimi_kvv gpt_official iq vision pelican")
+	require.NoError(t, c.Validate())
+	require.Equal(t, "Claude-test", c.Model)
+	c.IntervalSeconds, c.DailyLimit, c.TimeoutSeconds = 86400, 200, 600
+	for _, protocol := range []string{"auto", "anthropic", "openai", "chat"} {
+		c.Protocol = protocol
+		require.NoError(t, c.Validate())
 	}
-	pub := pubCfg.Public()
-	require.NotContains(t, pub, "used_requests")
-	require.NotContains(t, pub, "daily_limit")
-	sum, ok := pub["summary"].(Summary)
-	require.True(t, ok)
-	require.Equal(t, 2, sum.CandyPassed)
-	require.Zero(t, sum.PelicanTotal)
-	require.Empty(t, sum.PelicanLastStatus)
+	require.Equal(t, "***", maskKey("abc"))
+	require.Equal(t, "1234***7890", maskKey("1234567890"))
 }
 
-func TestCandyUsesFinalAnswerNotIncidentalNumbers(t *testing.T) {
-	for _, tc := range []struct{ output, status, answer string }{
-		{"Blind selection would require 29.\nFINAL_ANSWER=21", "passed", "21"},
-		{"21 appears in the derivation.\nFINAL_ANSWER=29", "mismatch", "29"},
-		{"21", "error", ""},
-		{"FINAL_ANSWER=29\nNo, maybe not.", "error", ""},
-		{"FINAL_ANSWER=29\nFINAL_ANSWER=21", "error", ""},
-		{"FINAL_ANSWER=" + strings.Repeat("1", 8193), "error", ""},
-		{strings.Repeat("x", MaxOutputBytes+1), "error", ""},
-	} {
-		status, answer, html, _ := Evaluate("candy", tc.output)
-		require.Equal(t, tc.status, status)
-		require.Equal(t, tc.answer, answer)
-		require.Empty(t, html)
+func TestSummaryScoresAndPublicFields(t *testing.T) {
+	var poll AuditPollResponse
+	require.NoError(t, json.Unmarshal([]byte(completeAudit), &poll))
+	record := AuditRecord{CreatedAt: time.Now(), Preset: "standard", PollURL: "private-poll", AuditID: "private-audit"}
+	require.NoError(t, record.applyPoll(poll))
+	history := []AuditRecord{record, {Status: "error"}, {Status: "cancelled"}, {Status: "done"}, {Status: "done", TotalScore: new(9)}, {Status: "done", TotalScore: new(15)}}
+	history = append(history, make([]AuditRecord, 5)...)
+	history[10].Status = "error"
+	s := summarize(history)
+	require.Equal(t, 10, s.TotalRuns)
+	require.Equal(t, 4, s.CompletedRuns)
+	require.Equal(t, 2, s.ErrorRuns)
+	require.Equal(t, "partial", s.LatestStatus)
+	require.Equal(t, record.CreatedAt, *s.LatestAt)
+	require.Equal(t, "ability", s.LatestMode)
+	require.Zero(t, *s.LatestScore)
+	require.Equal(t, 9, *s.PreviousScore)
+	require.Equal(t, 100, *s.LatestMax)
+	require.Equal(t, 67, *s.LatestCapabilityScore)
+	require.Equal(t, 100, *s.LatestCapabilityMax)
+	require.Equal(t, "normal", s.LatestInflationStatus)
+	require.Equal(t, 6.4, *s.LatestInputInflationPct)
+	require.Equal(t, 8.1, *s.LatestOutputInflationPct)
+	require.True(t, s.LatestHasCert)
+	require.Equal(t, "CS-EXAMPLE", s.LatestCertNo)
+	require.Equal(t, "standard", s.LatestPreset)
+	c := DefaultConfig(7, "Group")
+	c.Summary = s
+	c.APIKey = "input-only"
+	c.ClearAPIKey = true
+	raw, err := json.Marshal(c)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "input-only")
+	require.NotContains(t, string(raw), "clear_api_key")
+	for _, field := range []string{"base_url", "has_api_key", "api_key_masked", "api_key", "revision", "daily_limit", "used_requests", "clear_api_key"} {
+		require.NotContains(t, c.Public(), field)
 	}
-}
-
-func TestCandyReferenceAnswerExhaustive(t *testing.T) {
-	// Mark every achievable (round, star) draw that can still avoid a pair.
-	unsafe := map[[2]int]bool{}
-	for appleRound := 0; appleRound <= 7; appleRound++ {
-		for peachRound := 0; peachRound <= 9; peachRound++ {
-			for appleStar := 0; appleStar <= 7; appleStar++ {
-				for peachStar := 0; peachStar <= 6; peachStar++ {
-					if appleRound > 0 && peachStar > 0 || peachRound > 0 && appleStar > 0 {
-						continue
-					}
-					for watermelonRound := 0; watermelonRound <= 8; watermelonRound++ {
-						for watermelonStar := 0; watermelonStar <= 4; watermelonStar++ {
-							unsafe[[2]int{appleRound + peachRound + watermelonRound, appleStar + peachStar + watermelonStar}] = true
-						}
-					}
-				}
-			}
-		}
-	}
-	minimum := 100
-	for round := 0; round <= 24; round++ {
-		for star := 0; star <= 17; star++ {
-			if !unsafe[[2]int{round, star}] {
-				minimum = min(minimum, round+star)
-			}
-		}
-	}
-	require.Equal(t, 21, minimum)
-	require.False(t, unsafe[[2]int{9, 12}])
-}
-
-func TestPelicanRequiresCompleteBoundedMarkup(t *testing.T) {
-	status, _, html, _ := Evaluate("pelican", "```html\n<!doctype html><html><body>sample</body></html>\n```")
-	require.Equal(t, "generated", status)
-	require.True(t, strings.HasPrefix(html, "<!doctype"))
-	for _, input := range []string{"not html", "<html>truncated", "<html>\x00</html>", "```html\n<html></html>", strings.Repeat("x", MaxOutputBytes+1)} {
-		status, _, html, _ = Evaluate("pelican", input)
-		require.Equal(t, "error", status)
-		require.Empty(t, html)
-	}
+	require.Equal(t, s, c.PublicSummary())
+	c.ShowReportLink = false
+	public := c.PublicSummary()
+	require.False(t, public.LatestHasCert)
+	require.Empty(t, public.LatestCertNo)
+	require.Empty(t, public.LatestReportURL)
+	require.True(t, c.Summary.LatestHasCert)
+	redacted := record.PublicAuditRecord(false)
+	require.Nil(t, redacted.Cert)
+	require.Empty(t, redacted.ReportID)
+	require.Empty(t, redacted.AuditID)
+	require.Empty(t, redacted.ReportURL)
+	require.Empty(t, redacted.PollURL)
+	require.NotEmpty(t, redacted.Probes)
+	raw, err = json.Marshal(record.PublicAuditRecord(true))
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "private-poll")
+	require.Contains(t, string(raw), "CS-EXAMPLE")
+	empty := summarize(nil)
+	require.Nil(t, empty.LatestScore)
+	require.Nil(t, empty.LatestAt)
 }

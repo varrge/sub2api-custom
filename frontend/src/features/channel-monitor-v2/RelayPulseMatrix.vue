@@ -210,7 +210,6 @@ import {
 } from '@/features/channel-monitor-v2/monitorZoom'
 import type { EvaluationGroup } from '@/api/groupEvaluations'
 import {
-  candyAccuracyPercent,
   evaluationDot,
   resolveGroupEvaluationState,
 } from '@/features/group-evaluations/evaluationHistory'
@@ -255,9 +254,11 @@ function evaluationBadgeText(row: MonitorMatrixRow) {
   const group = row.group_id ? evaluationGroupMap.value.get(row.group_id) : undefined
   if (!group) return label
   const state = resolveGroupEvaluationState(group)
-  if (state === 'running' || state === 'error' || state === 'review') return `${label} · ${t(`groupEvaluations.health.${state}`)}`
-  const rate = group.candy_enabled ? candyAccuracyPercent(group.summary) : null
-  return rate !== null ? `${label} ${rate}%` : label
+  if (state === 'running') return `${label} · ${t('groupEvaluations.running')}`
+  const score = group.summary?.latest_score
+  if (score != null) return `${label} ${t('groupEvaluations.scoreUnit', { score })}`
+  if (state === 'error' || state === 'review') return `${label} · ${t(`groupEvaluations.health.${state}`)}`
+  return label
 }
 
 function evaluationBadgeClass(row: MonitorMatrixRow) {

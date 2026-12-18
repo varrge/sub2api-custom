@@ -36,6 +36,7 @@ func RegisterAdminRoutes(
 		evaluations := admin.Group("/group-evaluations", h.GroupEvaluation.Guard, panelRateLimiter.Heavy())
 		evaluations.GET("", h.GroupEvaluation.AdminList)
 		evaluations.GET("/:group_id", h.GroupEvaluation.AdminGet)
+		evaluations.GET("/:group_id/records/:record_id/verify", h.GroupEvaluation.AdminVerify)
 		evaluations.PUT("/:group_id", adminSensitiveAction([]middleware.StepUpAuthMiddleware{stepUpAuth}), h.GroupEvaluation.Save)
 		evaluations.POST("/:group_id/run", adminSensitiveAction([]middleware.StepUpAuthMiddleware{stepUpAuth}), h.GroupEvaluation.Run)
 	}

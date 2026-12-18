@@ -2,37 +2,39 @@ package groupeval
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
 )
 
-type Executor interface {
-	Execute(context.Context, int64, string, string, string, func(context.Context) error) (string, error)
-}
-
 type runStore interface {
 	Due(context.Context) ([]int64, error)
 	Claim(context.Context, int64, bool, RunRequest) (Claim, error)
+	Prepare(context.Context, Claim) (CreateAuditRequest, error)
 	ConsumeRequest(context.Context, Claim) error
-	Append(context.Context, Claim, Record) error
+	BackoffCreateSlot(context.Context, int) error
+	InsertAudit(context.Context, Claim, *AuditRecord) error
+	UpdateAuditProgress(context.Context, Claim, AuditRecord) error
 	Finish(context.Context, Claim) error
 }
 
 type Runner struct {
-	store    runStore
-	executor Executor
-	enabled  func(context.Context) bool
-	ctx      context.Context
-	cancel   context.CancelFunc
-	mu       sync.Mutex
-	stopped  bool
-	wg       sync.WaitGroup
+	store        runStore
+	client       *Client
+	enabled      func(context.Context) bool
+	pollInterval time.Duration
+	ctx          context.Context
+	cancel       context.CancelFunc
+	mu           sync.Mutex
+	stopped      bool
+	wg           sync.WaitGroup
 }
 
-func NewRunner(store runStore, executor Executor, enabled func(context.Context) bool) *Runner {
+func NewRunner(store runStore, client *Client, enabled func(context.Context) bool) *Runner {
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &Runner{store: store, executor: executor, enabled: enabled, ctx: ctx, cancel: cancel}
+	r := &Runner{store: store, client: client, enabled: enabled, pollInterval: 3 * time.Second, ctx: ctx, cancel: cancel}
 	r.wg.Add(1)
 	go r.loop()
 	return r
@@ -62,72 +64,126 @@ func (r *Runner) loop() {
 
 func (r *Runner) Start(ctx context.Context, id int64, scheduled bool, req RunRequest) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.stopped || !r.enabled(ctx) {
+	if r.stopped {
+		r.mu.Unlock()
+		return ErrDisabled
+	}
+	r.wg.Add(1)
+	r.mu.Unlock()
+	// Stop must also cancel a manual start waiting for the database lock.
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(r.ctx, cancel)
+	defer stop()
+	defer cancel()
+	if !r.enabled(ctx) {
+		r.wg.Done()
 		return ErrDisabled
 	}
 	claim, err := r.store.Claim(ctx, id, scheduled, req)
 	if err != nil {
+		r.wg.Done()
 		return err
 	}
-	r.wg.Add(1)
 	go func() { defer r.wg.Done(); r.execute(claim) }()
 	return nil
 }
 
 func (r *Runner) execute(claim Claim) {
-	// Allow every configured attempt its full timeout. Even the maximum batch
-	// (ten candy + one pelican) stays below the twenty-minute database lease.
-	ctx, cancel := context.WithTimeout(r.ctx, time.Duration(claim.RequestsPerRun())*90*time.Second+30*time.Second)
-	defer cancel()
-	defer func() {
-		finishCtx, stop := context.WithTimeout(context.Background(), 5*time.Second)
-		defer stop()
-		if err := r.store.Finish(finishCtx, claim); err != nil {
-			slog.Warn("group_evaluation.finish_failed", "group_id", claim.GroupID)
+	started := time.Now()
+	record := AuditRecord{GroupID: claim.GroupID, Model: claim.Model, Protocol: claim.Protocol, Preset: claim.Preset, Sections: claim.Sections,
+		Skipped: json.RawMessage(`[]`), Verdict: json.RawMessage(`{}`), Probes: json.RawMessage(`[]`)}
+	err := r.audit(claim, &record, started)
+	if err != nil {
+		// Final writes must survive a poll timeout or shutdown cancellation.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		record.Status, record.Error = "error", "检测调用失败，请检查模型、密钥和服务配置"
+		var rate *RateLimitError
+		switch {
+		case errors.As(err, &rate) && record.ID == 0:
+			record.Error = rate.Message
+			if backoffErr := r.store.BackoffCreateSlot(ctx, rate.RetryAfter); backoffErr != nil {
+				slog.Warn("group_evaluation.backoff_failed", "group_id", claim.GroupID)
+			}
+		case errors.Is(err, context.Canceled):
+			record.Status, record.Error = "cancelled", "检测已取消"
+		case errors.Is(err, context.DeadlineExceeded):
+			record.Error = "检测超时"
+		case errors.Is(err, ErrNotFound):
+			record.Error = "检测不存在或已过期"
 		}
-	}()
-	kinds := make([]string, 0, claim.RequestsPerRun())
-	if claim.CandyEnabled {
-		for range claim.Runs {
-			kinds = append(kinds, "candy")
-		}
-	}
-	if claim.PelicanEnabled {
-		kinds = append(kinds, "pelican")
-	}
-	for _, kind := range kinds {
-		if ctx.Err() != nil || !r.enabled(ctx) {
-			return
-		}
-		prompt := CandyPrompt
-		if kind == "pelican" {
-			prompt = PelicanPrompt
-		}
-		started := time.Now()
-		callCtx, stop := context.WithTimeout(ctx, 90*time.Second)
-		output, err := r.executor.Execute(callCtx, claim.GroupID, claim.Model, claim.Effort, prompt, func(ctx context.Context) error {
-			return r.store.ConsumeRequest(ctx, claim)
-		})
-		stop()
-		record := Record{Kind: kind, Model: claim.Model, Effort: claim.Effort, DurationMS: time.Since(started).Milliseconds()}
-		record.PromptVersion = "pelican-static-v1"
-		if kind == "candy" {
-			record.PromptVersion, record.ExpectedAnswer = "candy-shape-selection-v1", "21"
-		}
-		if err != nil {
-			// Provider bodies may contain credentials, URLs or account identifiers.
-			record.Status, record.Error = "error", "检测调用失败，请管理员检查账号可用性、额度与模型配置"
-			slog.Warn("group_evaluation.request_failed", "group_id", claim.GroupID, "kind", kind)
+		record.DurationMS = time.Since(started).Milliseconds()
+		if record.ID == 0 {
+			err = r.store.InsertAudit(ctx, claim, &record)
 		} else {
-			record.Status, record.Answer, record.HTML, record.Error = Evaluate(kind, output)
+			err = r.store.UpdateAuditProgress(ctx, claim, record)
 		}
-		saveCtx, saveCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err = r.store.Append(saveCtx, claim, record)
-		saveCancel()
+		cancel()
 		if err != nil {
 			slog.Warn("group_evaluation.record_failed", "group_id", claim.GroupID)
-			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := r.store.Finish(ctx, claim); err != nil {
+		slog.Warn("group_evaluation.finish_failed", "group_id", claim.GroupID)
+	}
+}
+
+func (r *Runner) audit(claim Claim, record *AuditRecord, started time.Time) error {
+	ctx, cancel := context.WithTimeout(r.ctx, 45*time.Second)
+	defer cancel()
+	if ctx.Err() != nil || !r.enabled(ctx) {
+		return context.Canceled
+	}
+	req, err := r.store.Prepare(ctx, claim)
+	if err != nil {
+		return err
+	}
+	created, err := r.client.createAudit(ctx, req, func() error { return r.store.ConsumeRequest(ctx, claim) })
+	if err != nil {
+		return err
+	}
+	record.AuditID, record.ReportID, record.ReportURL, record.PollURL = created.ID, created.ReportID, created.ReportURL, created.PollURL
+	record.Status, record.Sections, record.Skipped = created.Status, created.Sections, created.Skipped
+	if record.Sections == nil {
+		record.Sections = []string{}
+	}
+	if created.ExpiresAt > 0 {
+		record.ExpiresAt = new(time.Unix(created.ExpiresAt, 0))
+	}
+	if err = r.store.InsertAudit(ctx, claim, record); err != nil {
+		return err
+	}
+	cancel()
+	pollCtx, stop := context.WithTimeout(r.ctx, min(time.Duration(claim.TimeoutSeconds+120)*time.Second, 14*time.Minute))
+	defer stop()
+	ticker := time.NewTicker(r.pollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-pollCtx.Done():
+			return pollCtx.Err()
+		case <-ticker.C:
+		}
+		poll, err := r.client.pollAudit(pollCtx, created.PollURL, req.APIKey)
+		if err != nil {
+			return err
+		}
+		if poll.ID != "" && poll.ID != created.ID {
+			return errResponse
+		}
+		// Keep the last persisted snapshot if the new payload cannot be stored.
+		next := *record
+		if err = next.applyPoll(poll); err != nil {
+			return err
+		}
+		next.DurationMS = time.Since(started).Milliseconds()
+		if err = r.store.UpdateAuditProgress(pollCtx, claim, next); err != nil {
+			return err
+		}
+		*record = next
+		if record.Status != "running" && record.Status != "queued" {
+			return nil
 		}
 	}
 }

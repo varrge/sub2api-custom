@@ -31,6 +31,7 @@ func RegisterUserRoutes(
 		evaluations := authenticated.Group("/group-evaluations", h.GroupEvaluation.Guard, panelRateLimiter.Heavy())
 		evaluations.GET("", h.GroupEvaluation.List)
 		evaluations.GET("/:group_id", h.GroupEvaluation.Get)
+		evaluations.GET("/:group_id/records/:record_id/verify", h.GroupEvaluation.Verify)
 	}
 	if h.Tutorial != nil {
 		authenticated.GET("/tutorial", h.Tutorial.Get)

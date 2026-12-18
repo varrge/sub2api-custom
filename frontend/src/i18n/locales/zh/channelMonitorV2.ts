@@ -1,3 +1,5 @@
+const auditProvider = '专业检测渠道'
+
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
@@ -144,8 +146,9 @@ export default {
   groupEvaluations: {
     title: '分组降智检测',
     entryLabel: '降智检测',
-    description: '接入 chanshui.dev 独立公共审计接口，按管理员配置展示各分组真实度与能力体检报告；查看历史不发起新检测。',
-    poweredBy: '由 chanshui.dev 独立审计 · 报告保留 30 天可验签',
+    auditProvider,
+    description: `${auditProvider}独立评估各分组的渠道真实度和模型能力。查看历史报告不会发起新检测。`,
+    poweredBy: `由${auditProvider}独立审计 · 报告保留 30 天，可验签`,
     running: '检测中',
     queued: '排队中',
     viewResults: '查看报告',
@@ -161,7 +164,7 @@ export default {
     neverRun: '尚未体检',
     noResults: '暂无体检记录',
     latestBadge: '最新',
-    readOnly: '查看报告与验签均不消耗 chanshui 创建频次',
+    readOnly: '查看报告和验签均不占用检测次数',
     loadFailed: '分组体检报告加载失败',
     internalBadge: '仅后台可见（未公开）',
     publicBadge: '已向用户公开',
@@ -203,7 +206,7 @@ export default {
     expandPreview: '放大预览',
     closeExpand: '收起全屏',
     staticPreview: '内容在隔离沙箱中渲染，不执行脚本，不访问网络、存储或父页面凭据。',
-    diagnosticNotice: '检测结果由 chanshui.dev 独立采样生成，不进全站公共历史，仅作渠道诊断参考，不改变分组路由、账号状态或用户计费。',
+    diagnosticNotice: `${auditProvider}独立抽样生成报告，结果仅供诊断参考，不计入全站公开历史，不影响分组路由、账号状态或用户计费。`,
     tier: {
       high: '原厂高可信',
       medium: '轻度波动',
@@ -280,7 +283,7 @@ export default {
     },
     admin: {
       title: '分组降智检测设置',
-      description: '全平台分组均支持接入 chanshui.dev 独立审计：后台先配置检测网关、加密密钥与体检档位，确认稳定后再向用户公开入口与防伪证书。',
+      description: `各平台分组均可接入${auditProvider}。请先配置检测网关、密钥与体检档位，确认稳定后再向用户公开入口与防伪证书。`,
       noGroups: '没有可配置的分组',
       noMatchingGroups: '没有匹配筛选条件的分组',
       searchPlaceholder: '搜索分组名称、平台、模型或 #ID',
@@ -291,7 +294,7 @@ export default {
       summaryConfigured: '已配密钥 {count}',
       summaryPublic: '已公开 {count}',
       summaryAuto: '定时巡检 {count}',
-      rateLimitTitle: 'chanshui.dev 全局频率保护器',
+      rateLimitTitle: `${auditProvider}全局频率限制`,
       rateLimitDesc: '每 IP 每 60 秒仅可提交 1 次新检测（轮询与验签不计次）；触发 429/503 自动按 Retry-After 顺延。',
       rateLimitReady: '空闲 · 可立即发起体检',
       rateLimitCooldown: '冷却中 · 剩余 {seconds} 秒',
@@ -302,7 +305,7 @@ export default {
       baseUrl: '检测入口 Base URL（可选覆写）',
       baseUrlPlaceholder: '留空继承站点网关：{url}',
       baseUrlPlaceholderEmpty: '如 https://your-gateway.example/v1（未配置全局 api_base_url 时必填）',
-      baseUrlHint: 'chanshui.dev 将通过该地址与下方密钥访问本分组链路；不会暴露给普通用户。',
+      baseUrlHint: `${auditProvider}将使用该地址和下方密钥访问本分组。普通用户看不到该地址和密钥。`,
       apiKey: '分组检测 API Key（AES-256-GCM 加密存储）',
       apiKeySavedBadge: '已加密保存 {masked}',
       apiKeyUnsetBadge: '未配置密钥',
@@ -321,7 +324,7 @@ export default {
       usePresetMode: '返回 3 档预设模式 (Preset)',
       selectAllSections: '全量板块 (all)',
       customSectionsHint: '自定义板块将向 API 传递 sections 数组并覆盖 preset；非对应厂商探针由服务端自动跳过。',
-      thinkingOnlyInvalid: '非 claude- 前缀模型不能仅勾选 thinking（chanshui API 会返回 400），请再勾选其他板块或切换档位。',
+      thinkingOnlyInvalid: '只有名称以 claude- 开头的模型才能单独勾选 thinking。请再勾选其他板块或切换档位。',
       switchesLabel: '附加探测开关：',
       switchConversation: 'conversation（多轮对话缓存连续性与切池检测）',
       switchClaudeDeep: 'claude_deep（仅 claude-：深度反劫持与通道指纹）',
@@ -330,7 +333,7 @@ export default {
       switchIqVisionOnly: 'iq_vision_only（仅评估推理与识图能力分）',
       enabled: '向授权用户公开体检入口',
       enabledHint: '关闭时仅管理员可在后台手动测试、定时巡检并查看报告，普通用户不可见。',
-      showReportLink: '向用户展示 chanshui 原报告与官方防伪证书',
+      showReportLink: `向用户展示${auditProvider}的原始报告和防伪证书`,
       showReportLinkHint: '开启后用户可一键跳转 30 天独立报告（不进全站公共历史）并执行 HMAC 验签。',
       automatic: '自动定时巡检',
       automaticHint: '定时触发受全局 60 秒/IP 冷却自动错峰排期，不会相互抢占。',
@@ -346,7 +349,7 @@ export default {
       quotaUsage: '今日已发起 {used} / {limit}',
       budgetHint: '每次实际发送 POST /api/v1/audits 计 1 次；轮询与证书验签不占额度。每日北京时间 08:00 重置。',
       quickTestTitle: '后台快捷体检',
-      quickTestDesc: '使用已保存的密钥、模型与档位异步提交至 chanshui.dev 并实时轮询探针进度。',
+      quickTestDesc: `使用已保存的密钥、模型与档位向${auditProvider}提交检测，并实时更新探针进度。`,
       savedConfigHint: '体检使用已保存配置；请先保存当前修改。',
       unsavedRunHint: '当前有未保存修改，请先点击「保存设置」再发起体检。',
       missingPlanRunHint: '请先填写并保存测试模型、检测密钥及有效网关地址后再发起体检。',
@@ -355,7 +358,7 @@ export default {
       runNow: '按配置立即体检',
       save: '保存设置',
       saved: '分组检测设置已保存',
-      runAccepted: '已提交至 chanshui.dev，正在实时轮询探针进度',
+      runAccepted: `已提交至${auditProvider}，正在更新探针进度`,
       failed: '分组检测操作失败',
       invalid: '请检查配置：开启公开或定时前需填写模型、有效网关地址与 API Key；间隔 60–86400 秒，超时 10–600 秒，每日上限 1–200；非 claude- 模型不能仅勾选 thinking。',
     },

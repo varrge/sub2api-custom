@@ -361,8 +361,8 @@
                     <Icon name="badge" size="xs" />
                     <span class="truncate">{{ selectedRecord.cert.cert_no }}</span>
                   </div>
-                  <div v-if="selectedRecord.cert.issuer" class="mt-0.5 truncate">
-                    {{ t('groupEvaluations.certIssuer', { issuer: selectedRecord.cert.issuer }) }}
+                  <div v-if="issuerLabel" class="mt-0.5 truncate">
+                    {{ t('groupEvaluations.certIssuer', { issuer: issuerLabel }) }}
                   </div>
                 </div>
               </div>
@@ -675,6 +675,10 @@ const canShowReport = computed(() =>
 const selectedReportUrl = computed(() =>
   canShowReport.value ? safeExternalReportUrl(selectedRecord.value?.report_url) : '',
 )
+const issuerLabel = computed(() => {
+  const issuer = selectedRecord.value?.cert?.issuer?.trim()
+  return issuer?.toLowerCase() === 'chanshui.dev' ? t('groupEvaluations.auditProvider') : issuer
+})
 
 const selectedCapability = computed(() => selectedRecord.value?.verdict?.capability || null)
 const selectedCapabilityScore = computed(

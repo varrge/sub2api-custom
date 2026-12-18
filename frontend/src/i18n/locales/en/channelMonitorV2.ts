@@ -1,3 +1,5 @@
+const auditProvider = 'Professional Testing Service'
+
 /** Channel Monitor V2 (user + admin passive monitor UI) */
 export default {
   channelMonitorV2: {
@@ -149,8 +151,9 @@ export default {
   groupEvaluations: {
     title: 'Group diagnostic checks',
     entryLabel: 'Audit check',
-    description: 'Independent channel authenticity and capability audits via chanshui.dev; viewing history never starts a new audit.',
-    poweredBy: 'Audited via chanshui.dev · 30-day verifiable reports',
+    auditProvider,
+    description: `The ${auditProvider} independently checks channel authenticity and model capabilities for each group. Viewing past reports never starts a new audit.`,
+    poweredBy: `Audited by the ${auditProvider} · Reports verifiable for 30 days`,
     running: 'Running',
     queued: 'Queued',
     viewResults: 'View report',
@@ -208,7 +211,7 @@ export default {
     expandPreview: 'Expand preview',
     closeExpand: 'Close fullscreen',
     staticPreview: 'Rendered in an isolated sandbox without scripts, network, storage, or parent credentials.',
-    diagnosticNotice: 'Audits are sampled independently via chanshui.dev and excluded from public history. They do not change routing, account state, or user billing.',
+    diagnosticNotice: `The ${auditProvider} independently samples requests for diagnosis. Results stay out of public history and do not affect routing, account status, or billing.`,
     tier: {
       high: 'Verified channel',
       medium: 'Minor drift',
@@ -285,7 +288,7 @@ export default {
     },
     admin: {
       title: 'Group diagnostic check settings',
-      description: 'All group platforms support independent chanshui.dev audits: configure target gateway, encrypted key, and audit preset privately before publishing to users.',
+      description: `Groups on all platforms can use the ${auditProvider}. Configure the gateway, key, and audit preset before publishing results and certificates to users.`,
       noGroups: 'No groups are available to configure',
       noMatchingGroups: 'No groups match the current filter',
       searchPlaceholder: 'Search group name, platform, model, or #ID',
@@ -296,7 +299,7 @@ export default {
       summaryConfigured: 'Key set {count}',
       summaryPublic: 'Public {count}',
       summaryAuto: 'Scheduled {count}',
-      rateLimitTitle: 'chanshui.dev global rate-limit guard',
+      rateLimitTitle: `${auditProvider} global rate limit`,
       rateLimitDesc: 'Max 1 POST /api/v1/audits per IP every 60s (polling & verification do not count); 429/503 backs off via Retry-After.',
       rateLimitReady: 'Ready · can submit now',
       rateLimitCooldown: 'Cooldown · {seconds}s remaining',
@@ -307,7 +310,7 @@ export default {
       baseUrl: 'Target Base URL (optional override)',
       baseUrlPlaceholder: 'Leave blank to inherit site gateway: {url}',
       baseUrlPlaceholderEmpty: 'e.g. https://your-gateway.example/v1 (required if site api_base_url is empty)',
-      baseUrlHint: 'chanshui.dev sends audit requests to this gateway using the key below; never exposed to users.',
+      baseUrlHint: `The ${auditProvider} sends requests to this gateway using the key below. Users cannot see this address or key.`,
       apiKey: 'Group audit API key (AES-256-GCM encrypted)',
       apiKeySavedBadge: 'Encrypted {masked}',
       apiKeyUnsetBadge: 'No key configured',
@@ -326,7 +329,7 @@ export default {
       usePresetMode: 'Back to 3-tier presets',
       selectAllSections: 'All sections (all)',
       customSectionsHint: 'Custom sections send a sections array and override preset; unrelated vendor probes are skipped automatically.',
-      thinkingOnlyInvalid: 'Non-claude models cannot select only thinking (chanshui returns 400). Add another section or switch preset.',
+      thinkingOnlyInvalid: 'Only models whose names start with claude- support selecting thinking alone. Add another section or switch presets.',
       switchesLabel: 'Additional audit switches:',
       switchConversation: 'conversation (multi-turn cache continuity & pool switch check)',
       switchClaudeDeep: 'claude_deep (claude- only: deep anti-hijack & channel fingerprint)',
@@ -335,7 +338,7 @@ export default {
       switchIqVisionOnly: 'iq_vision_only (ability score only for IQ & vision)',
       enabled: 'Show group audit entry to authorized users',
       enabledHint: 'When off, admins can still run audits, schedule checks, and inspect reports privately.',
-      showReportLink: 'Show official chanshui report & HMAC certificate to users',
+      showReportLink: `Show users the original report and HMAC certificate from the ${auditProvider}`,
       showReportLinkHint: 'Allows authorized users to open the 30-day unlisted report and verify its HMAC signature.',
       automatic: 'Automatic scheduled audits',
       automaticHint: 'Scheduled runs automatically stagger across the 60s/IP global cooldown.',
@@ -351,7 +354,7 @@ export default {
       quotaUsage: 'Used today {used} / {limit}',
       budgetHint: 'Each dispatched POST /api/v1/audits counts as 1; polling and certificate verification are free. Resets 00:00 UTC.',
       quickTestTitle: 'Quick background audit',
-      quickTestDesc: 'Submits asynchronously to chanshui.dev using saved settings and polls live probe progress.',
+      quickTestDesc: `Submit an audit to the ${auditProvider} using saved settings and track probe progress in real time.`,
       savedConfigHint: 'Manual runs use saved settings. Save edits first.',
       unsavedRunHint: 'You have unsaved edits. Save settings before running an audit.',
       missingPlanRunHint: 'Save a test model, API key, and valid gateway URL before running.',
@@ -360,7 +363,7 @@ export default {
       runNow: 'Run saved audit',
       save: 'Save settings',
       saved: 'Group audit settings saved',
-      runAccepted: 'Submitted to chanshui.dev; polling live probe progress',
+      runAccepted: `Submitted to the ${auditProvider}. Tracking probe progress.`,
       failed: 'Group audit operation failed',
       invalid: 'Public or scheduled audits require a model, valid gateway URL, and API key. Check interval (60–86400s), timeout (10–600s), daily cap (1–200), and avoid thinking-only on non-claude models.',
     },

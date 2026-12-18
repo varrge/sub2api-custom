@@ -136,6 +136,11 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 	if middleware.IsImageCapabilitiesRead(c.Request.Method, c.Request.URL.Path) {
 		return key, nil
 	}
+	// Only the staging store reads multipart uploads: its size, quota and
+	// deadline checks must run before the first body read. Model restrictions
+	// are evaluated on the subsequent inference request.
+	staging := isStagedVideoFilesRoute(c.FullPath())
+	deleteStaged := staging && c.Request.Method == http.MethodDelete
 	frameBody, framePresent := middleware.APIKeyGroupRequestBody(c)
 	// Authentication runs before this resolver. Reject ambiguity before resource
 	// lookup, composite mapping, per-group probing or subscription admission.
@@ -146,7 +151,7 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 			}
 			return nil, groupRoutingError(http.StatusBadRequest, "invalid_request_error", err.Error())
 		}
-	} else if c.Request.Body != nil && (c.Request.Method == http.MethodPost || c.Request.Method == http.MethodPut || c.Request.Method == http.MethodPatch) {
+	} else if !staging && c.Request.Body != nil && (c.Request.Method == http.MethodPost || c.Request.Method == http.MethodPut || c.Request.Method == http.MethodPatch) {
 		body, err := pkghttputil.ReadRequestBodyWithPrealloc(c.Request)
 		if err != nil {
 			return nil, groupBodyReadError(c, err)
@@ -244,7 +249,9 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 	}
 	model := strings.TrimSpace(c.Query("model"))
 	body, frame := middleware.APIKeyGroupRequestBody(c)
-	if frame {
+	if staging {
+		model = ""
+	} else if frame {
 		model = requestmodel.FromBodyForRoute(path, "application/json", body)
 	} else if c.Request.Method != http.MethodGet && c.Request.Body != nil {
 		var err error
@@ -275,7 +282,7 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		stream := frame || gjson.GetBytes(body, "stream").Bool() || strings.HasSuffix(path, ":streamGenerateContent")
 		handler.SetOpsRequestContext(c, model, stream)
 	}
-	if !deferred && (r.cfg == nil || r.cfg.RunMode != config.RunModeSimple) {
+	if !deferred && !deleteStaged && (r.cfg == nil || r.cfg.RunMode != config.RunModeSimple) {
 		if key.IsExpired() || key.Status == service.StatusAPIKeyExpired {
 			return nil, groupRoutingError(403, "API_KEY_EXPIRED", "API key 已过期")
 		}
@@ -292,7 +299,10 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 			}
 		}
 	}
-	modelCandidates := []string{model}
+	var modelCandidates []string
+	if !staging {
+		modelCandidates = append(modelCandidates, model)
+	}
 	if pinnedModel := c.GetString("api_key_resource_model"); pinnedModel != "" {
 		modelCandidates = append(modelCandidates, pinnedModel)
 	}
@@ -370,6 +380,18 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		}
 		candidateCtx := context.WithValue(service.WithoutCompositeRouteContext(c.Request.Context()), ctxkey.Group, group)
 		candidateCtx = service.WithAPIKeySelectedGroup(candidateCtx, id)
+		if staging {
+			if group.Platform != service.PlatformOpenAI && group.Platform != service.PlatformComposite {
+				continue
+			}
+			// Deletion is owner-checked by the store even after credit runs out.
+			if deleteStaged {
+				return candidate, nil
+			}
+			if r.handlers == nil || r.handlers.OpenAIGateway == nil || !r.handlers.OpenAIGateway.IsVideoReadBridgeEnabledForAPIKey(candidateCtx, candidate) {
+				continue
+			}
+		}
 		if requestmodel.IsGeminiCachedContentsRoute(path) && group.Platform != service.PlatformGemini {
 			reasons = append(reasons, fmt.Sprintf("%d: explicit caching requires a Gemini group", id))
 			continue
@@ -430,6 +452,12 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 			}
 			reasons = append(reasons, fmt.Sprintf("%d: %s", id, err.Error()))
 			continue
+		}
+		if staging {
+			// Staging is local and must not consume an inference probe or RPM.
+			c.Request = c.Request.WithContext(candidateCtx)
+			c.Set(string(middleware.ContextKeySubscription), sub)
+			return candidate, nil
 		}
 		probeModel := model
 		if mapped, ok := service.ResolvedUpstreamModelFromContext(candidateCtx); ok && mapped != "" {
@@ -505,6 +533,9 @@ func (r *apiKeyGroupRouting) resolve(c *gin.Context, key *service.APIKey) (*serv
 		return nil, groupRoutingError(404, "model_not_found", modelDiagnosis.ModelNotFoundMessage(model))
 	}
 
+	if staging {
+		return nil, groupRoutingError(http.StatusNotFound, "not_found_error", "Files API is not enabled")
+	}
 	code := "NO_AVAILABLE_GROUP"
 	if pinnedID > 0 {
 		code = "SESSION_GROUP_UNAVAILABLE"

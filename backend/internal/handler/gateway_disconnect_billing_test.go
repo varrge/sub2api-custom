@@ -107,6 +107,9 @@ func TestGatewayMessagesDisconnectBilling(t *testing.T) {
 				}()
 
 				cfg := &config.Config{}
+				// This suite exercises enabled draining. A zero timeout now explicitly
+				// cancels the upstream, covered by DisabledKeepsOldBehavior.
+				cfg.Gateway.NonStreamClientDisconnectTimeout = 1
 				if outcome == "oversized" {
 					cfg.Gateway.UpstreamResponseReadMaxBytes = 16
 				}

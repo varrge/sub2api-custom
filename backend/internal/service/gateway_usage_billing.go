@@ -12,6 +12,7 @@ import (
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
+	"github.com/shopspring/decimal"
 )
 
 func (s *GatewayService) getUserGroupRateMultiplier(ctx context.Context, userID, groupID int64, groupDefaultMultiplier float64) float64 {
@@ -562,7 +563,7 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 			slog.Error("panic in notifyBalanceLow", "recover", r)
 		}
 	}()
-	if p.IsSubscriptionBill || p.Cost.ActualCost <= 0 || p.User == nil || deps.balanceNotifyService == nil {
+	if p.IsSubscriptionBill || personalUsageCost(p, result) <= 0 || p.User == nil || deps.balanceNotifyService == nil {
 		slog.Debug("notifyBalanceLow: skipped",
 			"is_subscription", p.IsSubscriptionBill,
 			"actual_cost", p.Cost.ActualCost,
@@ -572,28 +573,36 @@ func notifyBalanceLow(ctx context.Context, p *postUsageBillingParams, deps *bill
 		return
 	}
 
-	oldBalance := resolveOldBalance(p, result)
+	oldBalance, newBalance := resolveBalanceTransition(p, result)
 	slog.Debug("notifyBalanceLow: calling CheckBalanceAfterDeduction",
 		"user_id", p.User.ID,
 		"old_balance", oldBalance,
-		"cost", p.Cost.ActualCost,
+		"new_balance", newBalance,
+		"cost", personalUsageCost(p, result),
 		"notify_enabled", p.User.BalanceNotifyEnabled,
 		"threshold", p.User.BalanceNotifyThreshold,
 		"result_has_new_balance", result != nil && result.NewBalance != nil,
 	)
-	if cost := personalUsageCost(p, result); cost > 0 {
-		deps.balanceNotifyService.CheckBalanceAfterDeductionWithKey(ctx, p.User, oldBalance, cost, p.DeductionKey)
-	}
+	deps.balanceNotifyService.checkBalanceTransitionWithKey(ctx, p.User, oldBalance, newBalance, p.DeductionKey)
 }
 
-// resolveOldBalance returns the pre-deduction balance.
-// Prefers the DB transaction result (newBalance + cost) over snapshot.
-func resolveOldBalance(p *postUsageBillingParams, result *UsageBillingApplyResult) float64 {
+// resolveBalanceTransition returns the balance before and after this deduction.
+// With the DB transaction result, the new balance is the committed value and the
+// old balance adds back the same 8-decimal quantized amount the transaction
+// deducted (UsageBillingCommand.Normalize), in decimal, so old - new equals the
+// real deduction. Re-deriving either side from the unquantized float cost can
+// put a balance that actually crossed the threshold on the wrong side of it.
+func resolveBalanceTransition(p *postUsageBillingParams, result *UsageBillingApplyResult) (oldBalance, newBalance float64) {
+	// Shared credits never change the personal balance.
+	deducted := decimal.NewFromFloat(QuantizeUsageBillingAmount(personalUsageCost(p, result)))
 	if result != nil && result.NewBalance != nil {
-		return *result.NewBalance + personalUsageCost(p, result)
+		newBalance = *result.NewBalance
+		oldBalance, _ = decimal.NewFromFloat(newBalance).Add(deducted).Round(UsageBillingMonetaryScale).Float64()
+		return oldBalance, newBalance
 	}
-	// Legacy fallback: snapshot balance from request context
-	return p.User.Balance
+	oldBalance = p.User.Balance
+	newBalance, _ = decimal.NewFromFloat(oldBalance).Sub(deducted).Round(UsageBillingMonetaryScale).Float64()
+	return oldBalance, newBalance
 }
 
 // notifyAccountQuota sends account quota threshold notification after increment.
@@ -645,6 +654,10 @@ func detachStreamUpstreamContext(ctx context.Context, stream bool) (context.Cont
 		return context.Background(), func() {}
 	}
 	if !stream {
+		// 非流式默认随客户端取消；入口显式开启后台等待时改为解绑，并用其专属上限。
+		if drain := NonStreamDisconnectDrainFromContext(ctx); drain != nil {
+			return pkghttputil.DetachUpstreamContext(ctx, drain.Timeout), func() {}
+		}
 		return ctx, func() {}
 	}
 	return pkghttputil.DetachUpstreamContext(ctx), func() {}

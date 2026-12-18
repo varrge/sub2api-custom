@@ -131,6 +131,28 @@ func TestGatewayForwardNonStreamDisconnectPreservesUsage(t *testing.T) {
 	}
 }
 
+func TestGatewayForwardExplicitlyDisabledDrainCancelsAcceptedRequest(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		clientCtx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		ctx, drain := WithNonStreamDisconnectDrain(clientCtx, 0)
+		require.Nil(t, drain)
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil).WithContext(ctx)
+		parsed, err := ParseGatewayRequest(NewRequestBodyRef([]byte(`{"model":"claude-fable-5-2","stream":false,"max_tokens":1,"messages":[{"role":"user","content":"Hi"}]}`)), PlatformAnthropic)
+		require.NoError(t, err)
+		account := newAnthropicAPIKeyAccountForTest()
+		account.Extra["anthropic_passthrough"] = passthrough
+		upstream := &disconnectBillingUpstream{cancelClient: cancel}
+		cfg := &config.Config{}
+		svc := &GatewayService{cfg: cfg, httpUpstream: upstream, rateLimitService: &RateLimitService{}, responseHeaderFilter: compileResponseHeaderFilter(cfg)}
+		result, err := svc.Forward(ctx, c, account, parsed)
+		require.Error(t, err)
+		require.Nil(t, result)
+		require.Equal(t, 1, upstream.calls)
+	}
+}
+
 func TestGatewayForwardCanceledBeforeDispatchDoesNotCharge(t *testing.T) {
 	for _, passthrough := range []bool{false, true} {
 		ctx, cancel := context.WithCancel(context.Background())

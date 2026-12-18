@@ -23,7 +23,7 @@ func enforceAPIKeySelectedModelGroups(c *gin.Context, key *service.APIKey) bool 
 }
 
 func enforceAPIKeyModels(c *gin.Context, key *service.APIKey, selected bool) bool {
-	if key == nil || !key.HasModelRestrictions() || c.Request == nil || isResponsesWebSocketRoute(c) {
+	if key == nil || !key.HasModelRestrictions() || c.Request == nil || isResponsesWebSocketRoute(c) || isStagedFilesUploadRoute(c) {
 		return true
 	}
 	var models []string

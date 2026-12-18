@@ -82,3 +82,78 @@ func TestOpenAIGatewayServiceRecordUsage_UltrafastResponseDoesNotLowerBilling(t 
 		})
 	}
 }
+
+func TestOpenAIRecordUsageMixedFastAndUltrafast(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		freeFast, freeUF bool
+		charge           float64
+	}{
+		{"both paid", false, false, 1.9},
+		{"free FAST", true, false, 1.7},
+		{"free UF", false, true, 0.5},
+		{"both free", true, true, 0.3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
+			userRepo := &openAIRecordUsageUserRepoStub{}
+			svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo, &openAIRecordUsageSubRepoStub{}, nil)
+			svc.resolver = NewModelPricingResolver(nil, svc.billingService)
+			const model = "gpt-6.1-sol"
+			group := &Group{ID: 50, Platform: PlatformOpenAI, Status: StatusActive, Hydrated: true, RateMultiplier: 1,
+				FreeOpenAIFast: tc.freeFast, FreeOpenAIUltrafast: tc.freeUF,
+				ModelPricing: []ChannelModelPricing{{Models: []string{model}, BillingMode: BillingModeToken,
+					InputPrice: pricingMultiplier(0.001), FastMultiplier: pricingMultiplier(3), UltrafastMultiplier: pricingMultiplier(8)}},
+			}
+			result := &OpenAIForwardResult{RequestID: "mixed-tiers", Model: model, Usage: OpenAIUsage{InputTokens: 300},
+				TurnUsages: []OpenAIUsage{
+					{InputTokens: 100, RequestedServiceTier: "priority"},
+					{InputTokens: 200, RequestedServiceTier: "ultrafast"},
+				},
+			}
+			require.NoError(t, svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+				Result: result, APIKey: &APIKey{ID: 95, GroupID: &group.ID, Group: group},
+				User: &User{ID: 53}, Account: &Account{ID: 70, Platform: PlatformOpenAI, Type: AccountTypeAPIKey},
+			}))
+			log := usageRepo.lastLog
+			require.NotNil(t, log)
+			require.InDelta(t, 1.9, log.TotalCost, 1e-10)
+			require.InDelta(t, tc.charge, log.ActualCost, 1e-10)
+			require.Equal(t, 1, userRepo.deductCalls)
+			require.InDelta(t, tc.charge, userRepo.lastAmount, 1e-10)
+			require.Equal(t, "ultrafast", optionalStringValue(log.ServiceTier))
+			require.Equal(t, tc.freeUF, log.ServiceTierFree)
+			require.Equal(t, "priority", result.TurnUsages[0].BillingServiceTier)
+			require.Equal(t, "ultrafast", result.TurnUsages[1].BillingServiceTier)
+		})
+	}
+}
+
+func TestInflightReservationHonorsFreeUltrafast(t *testing.T) {
+	svc := newOpenAIRecordUsageServiceForTest(&openAIRecordUsageLogRepoStub{}, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+	svc.cfg.Billing.InflightReservation.Enabled = true
+	svc.resolver = NewModelPricingResolver(nil, svc.billingService)
+	const model = "gpt-6.1-sol"
+	group := &Group{ID: 50, Platform: PlatformOpenAI, Status: StatusActive, Hydrated: true, RateMultiplier: 1,
+		ModelPricing: []ChannelModelPricing{{Models: []string{model}, BillingMode: BillingModeToken,
+			InputPrice: pricingMultiplier(0.001), OutputPrice: pricingMultiplier(0.002), UltrafastMultiplier: pricingMultiplier(8)}},
+	}
+	key := &APIKey{ID: 95, User: &User{ID: 53, Balance: 100}, GroupID: &group.ID, Group: group}
+	estimate := func(tier string) float64 {
+		cost, ok := svc.EstimateInflightReservation(context.Background(), key, InflightEstimateRequest{
+			Kind: InflightEstimateToken, Model: model, BodyBytes: 1024, MaxTokens: 100, Turns: 2, ServiceTier: tier,
+		})
+		require.True(t, ok)
+		require.Positive(t, cost)
+		return cost
+	}
+	standard := estimate("")
+	group.FreeOpenAIFast = true
+	require.InDelta(t, 8*standard, estimate("ultrafast"), 1e-8)
+	group.FreeOpenAIUltrafast = true
+	require.InDelta(t, standard, estimate("ultrafast"), 1e-8)
+	group.ForcedServiceTier = OpenAIFastTierUltrafast
+	require.InDelta(t, standard, estimate(""), 1e-8)
+	group.FreeOpenAIUltrafast = false
+	require.InDelta(t, 8*standard, estimate(""), 1e-8)
+}

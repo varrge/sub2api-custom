@@ -175,6 +175,12 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		return s.handleWebSearchEmulation(ctx, c, account, parsed)
 	}
 
+	// Direct callers historically drain accepted requests using the transport's
+	// default timeout. HTTP handlers explicitly select a timeout or opt out.
+	if !parsed.Stream && ctx.Value(nonStreamDisconnectDrainKey{}) == nil {
+		ctx = context.WithValue(ctx, nonStreamDisconnectDrainKey{}, &NonStreamDisconnectDrain{})
+	}
+
 	if account != nil && account.IsAnthropicAPIKeyPassthroughEnabled() {
 		passthroughBody := parsed.Body.Bytes()
 		passthroughModel := parsed.Model
@@ -442,7 +448,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 		}
 		// 构建上游请求（每次重试需要重新构建，因为请求体需要重新读取）
 		// Non-streaming inference also incurs upstream cost after the client leaves.
-		upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
+		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, reqStream)
 		upstreamReq, wireBody, err := s.buildUpstreamRequest(upstreamCtx, c, account, body, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 		releaseUpstreamCtx()
 		if err != nil {
@@ -530,7 +536,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 					if err := ctx.Err(); err != nil {
 						return nil, err
 					}
-					retryCtx, releaseRetryCtx := detachUpstreamContext(ctx)
+					retryCtx, releaseRetryCtx := detachStreamUpstreamContext(ctx, reqStream)
 					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 					releaseRetryCtx()
 					if buildErr == nil {
@@ -579,7 +585,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 									if err := ctx.Err(); err != nil {
 										return nil, err
 									}
-									retryCtx2, releaseRetryCtx2 := detachUpstreamContext(ctx)
+									retryCtx2, releaseRetryCtx2 := detachStreamUpstreamContext(ctx, reqStream)
 									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 									releaseRetryCtx2()
 									if buildErr2 == nil {
@@ -680,7 +686,7 @@ func (s *GatewayService) Forward(ctx context.Context, c *gin.Context, account *A
 							return nil, err
 						}
 						logger.LegacyPrintf("service.gateway", "Account %d: detected budget_tokens constraint error, retrying with rectified budget (budget_tokens=%d, max_tokens=%d)", account.ID, BudgetRectifyBudgetTokens, BudgetRectifyMaxTokens)
-						budgetRetryCtx, releaseBudgetRetryCtx := detachUpstreamContext(ctx)
+						budgetRetryCtx, releaseBudgetRetryCtx := detachStreamUpstreamContext(ctx, reqStream)
 						budgetRetryReq, budgetWireBody, buildErr := s.buildUpstreamRequest(budgetRetryCtx, c, account, rectifiedBody, token, tokenType, reqModel, reqStream, shouldMimicClaudeCode)
 						releaseBudgetRetryCtx()
 						if buildErr == nil {

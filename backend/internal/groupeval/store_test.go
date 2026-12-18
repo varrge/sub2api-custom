@@ -38,6 +38,13 @@ func (e testEncryptor) Decrypt(value string) (string, error) {
 
 func siteURL(context.Context) string { return "https://site.example/v1" }
 
+func testKey(t *testing.T, s *Store) string {
+	t.Helper()
+	enc, ok := s.encryptor.(testEncryptor)
+	require.True(t, ok)
+	return enc.value
+}
+
 func mockStore(t *testing.T) (*Store, sqlmock.Sqlmock) {
 	t.Helper()
 	db, mock, err := sqlmock.New()
@@ -84,7 +91,7 @@ func TestStoreSaveEncryptPreserveClearAndRevision(t *testing.T) {
 			var want error
 			switch action {
 			case "set":
-				cfg.APIKey = s.encryptor.(testEncryptor).value
+				cfg.APIKey = testKey(t, s)
 				encrypted, masked = "ciphertext", maskKey(cfg.APIKey)
 			case "preserve":
 				cfg.APIKeyMasked = "untrusted"
@@ -248,7 +255,7 @@ func TestStoreClaimDispatchAndScheduleOwnership(t *testing.T) {
 		require.Empty(t, claim.APIKey)
 		prepared, err := s.Prepare(t.Context(), claim)
 		require.NoError(t, err)
-		require.True(t, prepared.APIKey == s.encryptor.(testEncryptor).value)
+		require.True(t, prepared.APIKey == testKey(t, s))
 		if scheduled {
 			require.Equal(t, siteURL(t.Context()), prepared.BaseURL)
 			require.Equal(t, c.Sections, prepared.Sections)
@@ -378,7 +385,7 @@ func TestPostgresMigrationClaimsAndHistory(t *testing.T) {
 	require.Equal(t, 60, legacy.IntervalSeconds)
 	require.Equal(t, 200, legacy.DailyLimit)
 	for _, cfg := range items {
-		cfg.Enabled, cfg.Automatic, cfg.Model, cfg.APIKey = true, true, "test-model", s.encryptor.(testEncryptor).value
+		cfg.Enabled, cfg.Automatic, cfg.Model, cfg.APIKey = true, true, "test-model", testKey(t, s)
 		saved, err := s.Save(ctx, cfg)
 		require.NoError(t, err)
 		require.True(t, saved.HasAPIKey)

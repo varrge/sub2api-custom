@@ -98,7 +98,7 @@ func (s *Store) List(ctx context.Context) ([]Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	items := []Config{}
 	for rows.Next() {
 		c, err := readConfig(rows)
@@ -133,7 +133,7 @@ func (s *Store) Save(ctx context.Context, c Config) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var id int64
 	// Allow an audit insert's foreign-key check while waiting for the config row.
 	err = tx.QueryRowContext(ctx, `SELECT id FROM groups WHERE id=$1 AND deleted_at IS NULL AND status='active' FOR NO KEY UPDATE`, c.GroupID).Scan(&id)
@@ -202,7 +202,7 @@ func (s *Store) Records(ctx context.Context, groupID int64) ([]AuditRecord, erro
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	records := []AuditRecord{}
 	for rows.Next() {
 		var r AuditRecord
@@ -238,7 +238,7 @@ func (s *Store) Due(ctx context.Context) ([]int64, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := []int64{}
 	for rows.Next() {
 		var id int64
@@ -275,7 +275,7 @@ func (s *Store) Claim(ctx context.Context, id int64, scheduled bool, req RunRequ
 	if err != nil {
 		return Claim{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(279,1)`); err != nil {
 		return Claim{}, err
 	}
@@ -397,7 +397,7 @@ func (s *Store) InsertAudit(ctx context.Context, claim Claim, r *AuditRecord) er
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	sections, err := json.Marshal(r.Sections)
 	if err != nil {
 		return err

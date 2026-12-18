@@ -242,7 +242,7 @@ func (c *Client) do(ctx context.Context, path string, body []byte, key string, d
 		}
 		return errUnavailable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	switch resp.StatusCode {
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		return limited(resp.StatusCode, retryAfter(resp.Header.Get("Retry-After")))

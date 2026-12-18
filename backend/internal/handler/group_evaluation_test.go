@@ -144,7 +144,9 @@ func TestGroupEvaluationScopeAndRedaction(t *testing.T) {
 		require.NotContains(t, w.Body.String(), "private-poll")
 	}
 	require.Zero(t, client.calls)
-	require.Zero(t, h.runner.(*evaluationRunnerStub).calls)
+	runner, ok := h.runner.(*evaluationRunnerStub)
+	require.True(t, ok)
+	require.Zero(t, runner.calls)
 }
 
 func TestGroupEvaluationVerifyUsesOwnedReportAndStoredSignature(t *testing.T) {

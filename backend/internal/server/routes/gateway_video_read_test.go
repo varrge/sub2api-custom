@@ -1513,7 +1513,7 @@ func TestGatewayVideoReadFullMiddlewareChainStalledUploadTimeout(t *testing.T) {
 	// writer before returning the timeout response.
 	conn, err := net.DialTimeout("tcp", srv.Listener.Addr().String(), 2*time.Second)
 	require.NoError(t, err)
-	defer conn.Close()
+	defer func() { require.NoError(t, conn.Close()) }()
 	require.NoError(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
 	const boundary = "stalledmiddlewareboundary"
 	start := time.Now()
@@ -1526,7 +1526,7 @@ func TestGatewayVideoReadFullMiddlewareChainStalledUploadTimeout(t *testing.T) {
 	require.NoError(t, err)
 	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
 	require.NoError(t, err)
-	defer resp.Body.Close()
+	defer func() { require.NoError(t, resp.Body.Close()) }()
 	bodyBytes, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusRequestTimeout, resp.StatusCode, "%s", string(bodyBytes))

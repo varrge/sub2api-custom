@@ -11,23 +11,15 @@
     </div>
 
     <div class="space-y-6 pb-12">
-      <!-- Ops-style elevated shell: title toolbar + filters (mirrors OpsDashboardHeader) -->
-      <section
-        class="card sticky top-0 z-20 !rounded-3xl !border-0 p-0 shadow-sm ring-1 ring-gray-900/5 backdrop-blur-sm dark:!bg-dark-800 dark:ring-dark-700 supports-[backdrop-filter]:bg-white/95 dark:supports-[backdrop-filter]:bg-dark-800/95"
-      >
-        <header class="page-header mb-0 flex flex-wrap items-start justify-between gap-4 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:px-6">
-          <div class="min-w-0">
-            <h1 class="page-title flex items-center gap-2 text-xl font-black text-gray-900 dark:text-white">
-              <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-500 dark:bg-blue-900/30 dark:text-blue-400">
-                <Icon name="chart" size="sm" />
-              </span>
-              {{ t('channelMonitorV2.title') }}
-            </h1>
-            <div class="page-description mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+      <section class="space-y-3">
+        <header class="page-header !mb-0 flex items-center">
+          <h1 class="page-title sr-only">{{ t('channelMonitorV2.title') }}</h1>
+          <div class="flex w-full min-w-0 items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
               <span class="relative flex h-2 w-2 shrink-0">
                 <span
                   class="relative inline-flex h-2 w-2 rounded-full"
-                  :class="loading || refreshing ? 'bg-gray-400' : 'bg-green-500'"
+                  :class="!snapshot || refreshing ? 'bg-gray-400' : 'bg-green-500'"
                 ></span>
               </span>
               <span v-if="refreshing" class="inline-flex items-center gap-1 text-primary-600 dark:text-primary-300">
@@ -37,7 +29,10 @@
               <span v-else-if="snapshot?.coverage.data_through">
                 {{ t('channelMonitorV2.updatedTo', { time: formatTime(snapshot.coverage.data_through) }) }}
               </span>
-              <span v-else class="text-gray-400">{{ t('common.loading') }}</span>
+              <span v-else-if="loading" class="text-gray-400">{{ t('common.loading') }}</span>
+              <span v-if="!refreshing && secondsLeft > 0" class="tabular-nums">
+                · {{ t('channelMonitorV2.cards.refreshIn', { seconds: secondsLeft }) }}
+              </span>
               <span
                 v-if="snapshot && !snapshot.coverage.coverage_complete && !bootstrapActive"
                 class="badge badge-warning"
@@ -52,16 +47,17 @@
                 {{ t('channelMonitorV2.bootstrap.progress', { percent: bootstrapPercent }) }}
               </span>
             </div>
+            <button
+              class="btn btn-secondary btn-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+              type="button"
+              :title="t('common.refresh')"
+              :aria-label="t('common.refresh')"
+              :disabled="refreshing"
+              @click="reload(false)"
+            >
+              <Icon name="refresh" size="sm" :class="refreshing ? 'animate-spin' : ''" />
+            </button>
           </div>
-          <button
-            class="btn btn-secondary btn-icon flex h-8 w-8 items-center justify-center rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 dark:bg-dark-700 dark:text-gray-400 dark:hover:bg-dark-600"
-            type="button"
-            :title="t('common.refresh')"
-            :disabled="loading"
-            @click="reload(false)"
-          >
-            <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
-          </button>
         </header>
 
         <!-- First-upgrade silent backfill: show until 30d product window is covered -->
@@ -99,8 +95,7 @@
           </div>
         </div>
 
-        <!-- Single compact toolbar row: range · filters · view controls -->
-        <div class="monitor-toolbar flex flex-nowrap items-center gap-1.5 overflow-x-auto px-4 py-3 sm:gap-2 sm:px-5">
+        <div class="monitor-toolbar flex flex-wrap items-center gap-2 border-y border-gray-200 py-3 dark:border-dark-700">
           <div
             class="tabs inline-flex shrink-0"
             role="group"
@@ -112,76 +107,58 @@
               type="button"
               class="tab !px-2 !py-1 text-xs sm:!px-2.5"
               :class="filter.range === option.value ? 'tab-active' : ''"
+              :aria-pressed="filter.range === option.value"
               @click="setRange(option.value)"
             >
               {{ option.label }}
             </button>
           </div>
 
-          <span class="mx-0.5 hidden h-5 w-px shrink-0 bg-gray-200 dark:bg-dark-700 sm:block" aria-hidden="true"></span>
+          <span v-if="trendView === 'cards' && snapshot" class="ml-auto flex flex-wrap gap-x-3 text-xs text-gray-500 dark:text-dark-300 sm:order-last" :aria-label="t('channelMonitorV2.summaryAria')">
+            <span>{{ t('channelMonitorV2.cards.availability') }} <b class="text-gray-900 dark:text-white">{{ hasCardData ? formatPercent(1 - snapshot.metrics.error_rate) : '–' }}</b></span>
+            <span>{{ t('channelMonitorV2.metrics.cacheRate') }} <b class="text-gray-900 dark:text-white">{{ hasCardData ? formatPercent(snapshot.metrics.cache_rate) : '–' }}</b></span>
+          </span>
 
-          <FilterMultiSelect
-            v-model="filter.platforms"
-            compact
-            :label="t('channelMonitorV2.filters.platform')"
-            :all-label="t('channelMonitorV2.filters.allPlatforms')"
-            :options="platformOptions"
-          />
-          <FilterMultiSelect
-            v-model="selectedGroupIds"
-            compact
-            :label="t('channelMonitorV2.filters.group')"
-            :all-label="t('channelMonitorV2.filters.allGroups')"
-            :options="groupOptions"
-          />
-          <FilterMultiSelect
-            v-model="filter.models"
-            compact
-            :label="t('channelMonitorV2.filters.model')"
-            :all-label="t('channelMonitorV2.filters.allModels')"
-            :options="modelOptions"
-          />
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm shrink-0 !px-2 !py-1 text-xs"
-            :disabled="!hasDimensionFilter"
-            :class="!hasDimensionFilter ? 'opacity-40' : ''"
-            @click="clearDimensions"
-          >
-            {{ t('channelMonitorV2.clearFilters') }}
-          </button>
-
-          <span class="mx-0.5 hidden h-5 w-px shrink-0 bg-gray-200 dark:bg-dark-700 md:block" aria-hidden="true"></span>
+          <div class="flex w-full items-center gap-2 sm:w-auto">
+            <FilterMultiSelect
+              v-model="filter.platforms"
+              compact
+              :label="t('channelMonitorV2.filters.platform')"
+              :all-label="t('channelMonitorV2.filters.allPlatforms')"
+              :options="platformOptions"
+            />
+            <FilterMultiSelect
+              v-model="selectedGroupIds"
+              compact
+              :label="t('channelMonitorV2.filters.group')"
+              :all-label="t('channelMonitorV2.filters.allGroups')"
+              :options="groupOptions"
+            />
+            <FilterMultiSelect
+              v-model="filter.models"
+              compact
+              :label="t('channelMonitorV2.filters.model')"
+              :all-label="t('channelMonitorV2.filters.allModels')"
+              :options="modelOptions"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm shrink-0 !px-2 !py-1 text-xs"
+              :disabled="!hasDimensionFilter"
+              :class="!hasDimensionFilter ? 'opacity-40' : ''"
+              @click="clearDimensions"
+            >
+              {{ t('channelMonitorV2.clearFilters') }}
+            </button>
+          </div>
 
           <Select
+            v-if="trendView === 'pulse'"
             v-model="matrixGroupBy"
             :options="matrixGroupOptions"
             :placeholder="t('channelMonitorV2.groupBy.label')"
             class="monitor-toolbar-select w-[7.5rem] shrink-0 sm:w-[8.5rem]"
           />
-
-          <div
-            class="tabs inline-flex shrink-0"
-            role="group"
-            :aria-label="t('channelMonitorV2.trendView.label')"
-          >
-            <button
-              type="button"
-              class="tab !px-2 !py-1 text-xs"
-              :class="trendView === 'pulse' ? 'tab-active' : ''"
-              @click="trendView = 'pulse'"
-            >
-              {{ t('channelMonitorV2.trendView.pulse') }}
-            </button>
-            <button
-              type="button"
-              class="tab !px-2 !py-1 text-xs"
-              :class="trendView === 'line' ? 'tab-active' : ''"
-              @click="trendView = 'line'"
-            >
-              {{ t('channelMonitorV2.trendView.line') }}
-            </button>
-          </div>
 
           <div
             v-if="trendView === 'pulse'"
@@ -205,7 +182,7 @@
 
       <!-- Overview KPI: success · TTFT · tokens/s(optional) · cache · (+ RPM when throughput visible) -->
       <section
-        v-if="snapshot"
+        v-if="snapshot && trendView !== 'cards'"
         class="grid grid-cols-2 gap-3 sm:grid-cols-3"
         :class="showThroughput ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
         :aria-label="t('channelMonitorV2.summaryAria')"
@@ -245,7 +222,7 @@
         />
       </section>
       <section
-        v-else-if="loading"
+        v-else-if="loading && trendView !== 'cards'"
         class="grid grid-cols-2 gap-3 sm:grid-cols-3"
         :class="showThroughput ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
         aria-hidden="true"
@@ -259,18 +236,27 @@
 
       <GroupEvaluationEntries
         ref="evaluationEntries"
+        :inline="trendView === 'cards'"
         @groups-loaded="groups => { evaluationGroups = groups; evaluationGroupIds = groups.map(group => group.group_id) }"
       />
 
-      <div class="relative min-h-[320px]">
+      <div class="relative">
+        <MonitorGroupCards
+          v-if="trendView === 'cards' && matrix?.group_by === 'platform_group'"
+          ref="groupCards"
+          :rows="matrixRows"
+          :coverage="matrix.coverage"
+          :evaluations="evaluationGroups"
+          @evaluate="evaluationEntries?.openGroup($event)"
+        />
         <MonitorTrendChart
-          v-if="trendView === 'line'"
+          v-else-if="trendView === 'line'"
           :trend="snapshot?.trend || []"
           :coverage="snapshot?.coverage || null"
           :loading="loading && !snapshot"
         />
         <RelayPulseMatrix
-          v-else-if="matrix"
+          v-else-if="trendView === 'pulse' && matrix?.group_by === matrixGroupBy"
           :rows="matrixRows"
           :coverage="matrix.coverage"
           :health-mode="healthMode"
@@ -280,7 +266,7 @@
           @evaluate="evaluationEntries?.openGroup($event)"
         />
         <div
-          v-else-if="loading"
+          v-else-if="refreshing"
           class="card flex min-h-[320px] items-center justify-center !rounded-3xl !border-0 text-sm text-gray-400 shadow-sm ring-1 ring-gray-900/5 dark:ring-dark-700"
         >
           <span class="animate-pulse">{{ t('common.loading') }}</span>
@@ -487,6 +473,7 @@ import FilterMultiSelect from '@/features/channel-monitor-v2/FilterMultiSelect.v
 import MetricCell from '@/features/channel-monitor-v2/MetricCell.vue'
 import MonitorRankBadge from '@/features/channel-monitor-v2/MonitorRankBadge.vue'
 import MonitorTrendChart from '@/features/channel-monitor-v2/MonitorTrendChart.vue'
+import MonitorGroupCards from '@/features/channel-monitor-v2/MonitorGroupCards.vue'
 import RelayPulseMatrix from '@/features/channel-monitor-v2/RelayPulseMatrix.vue'
 import GroupEvaluationEntries from '@/features/group-evaluations/GroupEvaluationEntries.vue'
 import type { EvaluationGroup } from '@/api/groupEvaluations'
@@ -524,7 +511,6 @@ import {
 
 type Tab = 'models' | 'errors' | 'users'
 type HealthMode = 'overall' | 'success' | 'ttft' | 'cache'
-type TrendView = 'pulse' | 'line'
 
 const route = useRoute()
 const router = useRouter()
@@ -533,6 +519,7 @@ const isEnterprise = computed(() => authStore.isEnterprise)
 const appStore = useAppStore()
 const { t, te, locale } = useI18n()
 const evaluationEntries = ref<InstanceType<typeof GroupEvaluationEntries> | null>(null)
+const groupCards = ref<InstanceType<typeof MonitorGroupCards> | null>(null)
 const evaluationGroupIds = ref<number[]>([])
 const evaluationGroups = ref<EvaluationGroup[]>([])
 const isAdmin = computed(() => authStore.isAdmin)
@@ -579,9 +566,9 @@ const filter = ref<MonitorFilter>({
 const activeTab = ref<Tab>(parseTab(route.query.tab, showUserRanking.value))
 const matrixGroupBy = ref<MonitorMatrixGroupBy>(parseMatrixGroupBy(route.query.group_by))
 const healthMode = ref<HealthMode>(parseHealthMode(route.query.health_mode))
-const trendView = ref<TrendView>(parseTrendView(route.query.trend_view))
 const dimensions = ref<MonitorDimensions>({ platforms: [], groups: [], models: [] })
 const snapshot = ref<MonitorSnapshot | null>(null)
+const trendView = computed(() => snapshot.value?.config?.display_view ?? 'cards')
 const matrix = ref<MonitorMatrixResponse | null>(null)
 const modelRows = ref<MonitorModelRow[]>([])
 const errorRows = ref<MonitorErrorRow[]>([])
@@ -592,6 +579,8 @@ const refreshing = ref(false)
 const expandedErrors = ref(new Set<string>())
 let controller: AbortController | null = null
 let sequence = 0
+const secondsLeft = ref(0)
+let nextRefreshAt = 0
 let autoRefreshTimer: number | null = null
 
 const hasDimensionFilter = computed(
@@ -680,11 +669,12 @@ const bootstrapPercent = computed(() => {
 const matrixRows = computed(() => {
   const items = matrix.value?.items || []
   // platform_group views should only show real groups, never bare platform placeholders.
-  if (matrixGroupBy.value === 'platform_group' || matrixGroupBy.value === 'platform_group_model') {
+  if (matrix.value?.group_by === 'platform_group' || matrix.value?.group_by === 'platform_group_model') {
     return items.filter((row) => row.group_id != null && Number(row.group_id) > 0)
   }
   return items
 })
+const hasCardData = computed(() => snapshot.value?.trend?.length ?? matrixRows.value.some(row => row.buckets?.length))
 
 function csv(value: unknown) {
   return typeof value === 'string' ? value.split(',').filter(Boolean) : []
@@ -711,9 +701,6 @@ function parseHealthMode(value: unknown): HealthMode {
   const allowed: HealthMode[] = ['overall', 'success', 'ttft', 'cache']
   return allowed.includes(value as HealthMode) ? (value as HealthMode) : 'overall'
 }
-function parseTrendView(value: unknown): TrendView {
-  return value === 'line' ? 'line' : 'pulse'
-}
 function syncQuery() {
   void router.replace({
     query: {
@@ -721,9 +708,8 @@ function syncQuery() {
       platform: filter.value.platforms.join(',') || undefined,
       group: filter.value.groupIds.join(',') || undefined,
       model: filter.value.models.join(',') || undefined,
-      group_by: matrixGroupBy.value,
-      health_mode: healthMode.value,
-      trend_view: trendView.value === 'line' ? 'line' : undefined,
+      group_by: trendView.value === 'pulse' ? matrixGroupBy.value : undefined,
+      health_mode: trendView.value === 'pulse' ? healthMode.value : undefined,
       tab: activeTab.value,
     },
   })
@@ -742,10 +728,12 @@ async function loadDimensions(signal?: AbortSignal, id = sequence) {
 }
 
 async function loadMetrics(signal?: AbortSignal, id = sequence) {
-  const [nextSnapshot, nextMatrix] = await Promise.all([
-    api.getSnapshot(filter.value, isAdmin.value, signal),
-    api.getMatrix(filter.value, matrixGroupBy.value, isAdmin.value, signal),
-  ])
+  const nextSnapshot = await api.getSnapshot(filter.value, isAdmin.value, signal)
+  if (id !== sequence) return
+  const view = nextSnapshot.config?.display_view
+  const nextMatrix = view === 'line' ? null : await api.getMatrix(
+    filter.value, view === 'pulse' ? matrixGroupBy.value : 'platform_group', isAdmin.value, signal,
+  )
   if (id !== sequence) return
   snapshot.value = nextSnapshot
   matrix.value = nextMatrix
@@ -759,6 +747,7 @@ async function reload(silent = true) {
   controller = request
   const id = ++sequence
   if (id > 1) void evaluationEntries.value?.refresh?.()
+  void groupCards.value?.refreshRates()
   refreshing.value = true
   if (!silent) loading.value = true
   try {
@@ -835,19 +824,18 @@ function clearDimensions() {
   }
 }
 function scheduleAutoRefresh() {
-  if (autoRefreshTimer) {
-    window.clearInterval(autoRefreshTimer)
-    autoRefreshTimer = null
-  }
-  // Poll faster while first-upgrade bootstrap is filling 90m→30d so the progress bar moves.
-  const seconds = bootstrapActive.value
+  secondsLeft.value = bootstrapActive.value
     ? 10
-    : snapshot.value?.config?.refresh_interval_seconds || 300
+    : Math.max(60, snapshot.value?.config?.refresh_interval_seconds || 300)
+  nextRefreshAt = Date.now() + secondsLeft.value * 1000
+  if (autoRefreshTimer !== null) return
+  // Derive the countdown from a deadline so throttled tabs catch up immediately.
   autoRefreshTimer = window.setInterval(() => {
-    if (!loading.value && !refreshing.value) {
-      void reload(true)
-    }
-  }, Math.max(bootstrapActive.value ? 10 : 60, seconds) * 1000)
+    secondsLeft.value = Math.max(0, Math.ceil((nextRefreshAt - Date.now()) / 1000))
+    if (secondsLeft.value || refreshing.value) return
+    scheduleAutoRefresh()
+    void reload(true)
+  }, 1000)
 }
 function drillModel(row: MonitorModelRow) {
   filter.value.platforms = [row.platform]
@@ -940,7 +928,6 @@ watch(matrixGroupBy, () => {
   void reloadMetricsOnly(true)
 })
 watch(healthMode, syncQuery)
-watch(trendView, syncQuery)
 watch(activeTab, () => {
   syncQuery()
   void loadTab()
@@ -952,12 +939,22 @@ watch(showUserRanking, (allowed) => {
 })
 onMounted(() => void reload(false))
 onBeforeUnmount(() => {
+  sequence++
   controller?.abort()
-  if (autoRefreshTimer) window.clearInterval(autoRefreshTimer)
+  if (autoRefreshTimer !== null) window.clearInterval(autoRefreshTimer)
 })
 </script>
 
 <style scoped>
+.monitor-toolbar :deep(.filter-menu) {
+  min-width: 0;
+  width: 7.5rem;
+}
+@media (max-width: 639px) {
+  .monitor-toolbar :deep(.filter-menu) {
+    flex: 1 1 25%;
+  }
+}
 .status-dot {
   display: inline-block;
   height: 0.5rem;

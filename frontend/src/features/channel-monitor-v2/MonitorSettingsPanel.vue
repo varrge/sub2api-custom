@@ -62,6 +62,24 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
           <div>
+            <strong class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.displayView') }}</strong>
+            <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('channelMonitorV2.settings.displayViewHint') }}</p>
+          </div>
+          <div class="tabs inline-flex max-w-full flex-wrap" role="group" :aria-label="t('channelMonitorV2.settings.displayView')">
+            <button
+              v-for="view in displayViews"
+              :key="view"
+              type="button"
+              class="tab !px-2 text-xs sm:!px-4 sm:text-sm"
+              :class="{ 'tab-active': draft.display_view === view }"
+              :aria-pressed="draft.display_view === view"
+              :disabled="saving"
+              @click="draft.display_view = view"
+            >{{ t(`channelMonitorV2.trendView.${view}`) }}</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+          <div>
             <strong class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('channelMonitorV2.settings.refreshTitle') }}</strong>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('channelMonitorV2.settings.refreshHint') }}</p>
           </div>
@@ -305,6 +323,7 @@ const { t, te } = useI18n()
 const appStore = useAppStore()
 const loading = ref(true)
 const saving = ref(false)
+const displayViews = ['cards', 'pulse', 'line'] as const
 const draft = ref<MonitorConfig | null>(null)
 const original = ref('')
 const groups = ref<AdminGroup[]>([])
@@ -436,6 +455,7 @@ function normalizeConfig(value: MonitorConfig): MonitorConfig {
   const ignored = value.ignored_error_categories
   return {
     ...value,
+    display_view: value.display_view ?? 'cards',
     health_thresholds: { ...defaultThresholds, ...(value.health_thresholds || {}) },
     // Preserve explicit empty arrays from the server (operator cleared all).
     ignored_error_categories: [

@@ -17,6 +17,27 @@ export function hasPeakRate(fields?: PeakRateFields | null): boolean {
   return Boolean(fields?.peak_rate_enabled && fields.peak_start && fields.peak_end)
 }
 
+/** Mirror Group.PeakMultiplierAt for subscription tokens. Never guess the server timezone. */
+export function peakFactorAt(
+  group: PeakRateFields & { subscription_type: string },
+  now: Date,
+  utcOffset?: string
+): number | null {
+  if (group.subscription_type !== 'subscription' || !hasPeakRate(group)) return 1
+  const offset = /^([+-])(\d{2}):(\d{2})$/.exec(utcOffset ?? '')
+  if (!offset) return null
+  const shift = (Number(offset[2]) * 60 + Number(offset[3])) * (offset[1] === '-' ? -1 : 1)
+  const local = new Date(now.getTime() + shift * 60_000)
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes()
+  const parse = (value: string) => {
+    const [hour, minute] = value.split(':').map(Number)
+    return hour * 60 + minute
+  }
+  return minutes >= parse(group.peak_start!) && minutes < parse(group.peak_end!)
+    ? group.peak_rate_multiplier ?? null
+    : 1
+}
+
 /** "+08:00" → "UTC+08:00"；旧缓存无该字段时返回空串，调用方降级为不带时区标注 */
 export function serverTimezoneLabel(utcOffset?: string | null): string {
   return utcOffset ? `UTC${utcOffset}` : ''

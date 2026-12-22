@@ -101,6 +101,7 @@ export interface MonitorCoverage {
 export interface MonitorConfig {
   version: number
   enabled: boolean
+  display_view?: 'cards' | 'pulse' | 'line'
   refresh_interval_seconds: 60 | 300
   platforms: Array<{ platform: string; enabled: boolean; models: string[] }>
   group_ids: number[]

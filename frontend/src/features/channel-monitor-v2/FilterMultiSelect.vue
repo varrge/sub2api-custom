@@ -15,13 +15,17 @@
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
       :aria-label="label"
+      :title="selectionLabel"
       @click="toggleOpen"
     >
       <span
         class="select-value min-w-0 truncate"
         :class="compact ? 'max-w-[5.5rem] sm:max-w-[6.5rem]' : 'max-w-[11rem]'"
       >
-        {{ t('channelMonitorV2.filters.labelValue', { label, value: selectionLabel }) }}
+        <span :class="{ 'hidden sm:inline': compact }">
+          {{ t('channelMonitorV2.filters.labelValue', { label, value: selectionLabel }) }}
+        </span>
+        <span v-if="compact" class="sm:hidden">{{ label }}{{ modelValue.length ? ` (${modelValue.length})` : '' }}</span>
       </span>
       <span class="select-icon shrink-0 text-gray-400 transition-transform" :class="isOpen ? 'rotate-180' : ''">
         <Icon name="chevronDown" size="sm" />
@@ -120,25 +124,20 @@ const selectionLabel = computed(() => {
   return t('channelMonitorV2.filters.selectedCount', { count: props.modelValue.length })
 })
 
-const dropdownStyle = computed<CSSProperties>(() => {
-  const trigger = triggerRef.value
-  if (!trigger) return {}
-  const rect = trigger.getBoundingClientRect()
+function dropdownPosition(rect: DOMRect): CSSProperties {
   const padding = 8
-  const viewportRight = Math.max(padding, window.innerWidth - padding)
-  const left = Math.min(Math.max(padding, rect.left), viewportRight)
-  const availableWidth = Math.max(0, viewportRight - left)
-  const preferredMinWidth = Math.max(200, rect.width)
-  const minWidth = Math.min(preferredMinWidth, availableWidth)
+  const minWidth = Math.min(Math.max(240, rect.width), window.innerWidth - 2 * padding)
+  const left = Math.max(padding, Math.min(rect.left, window.innerWidth - padding - minWidth))
   return {
     position: 'fixed' as const,
     left: `${left}px`,
     top: `${rect.bottom + 4}px`,
     minWidth: `${minWidth}px`,
-    maxWidth: `${availableWidth}px`,
+    maxWidth: `${window.innerWidth - left - padding}px`,
     zIndex: '100000020',
   }
-})
+}
+const dropdownStyle = computed(() => triggerRef.value ? dropdownPosition(triggerRef.value.getBoundingClientRect()) : {})
 
 function clear() {
   emit('update:modelValue', [])
@@ -170,17 +169,7 @@ function positionDropdown() {
   const trigger = triggerRef.value
   const dropdown = dropdownRef.value
   if (!trigger || !dropdown) return
-  const rect = trigger.getBoundingClientRect()
-  const padding = 8
-  const viewportRight = Math.max(padding, window.innerWidth - padding)
-  const left = Math.min(Math.max(padding, rect.left), viewportRight)
-  const availableWidth = Math.max(0, viewportRight - left)
-  const preferredMinWidth = Math.max(200, rect.width)
-  const minWidth = Math.min(preferredMinWidth, availableWidth)
-  dropdown.style.left = `${left}px`
-  dropdown.style.top = `${rect.bottom + 4}px`
-  dropdown.style.minWidth = `${minWidth}px`
-  dropdown.style.maxWidth = `${availableWidth}px`
+  Object.assign(dropdown.style, dropdownPosition(trigger.getBoundingClientRect()))
 }
 
 function formatCount(value: number) {

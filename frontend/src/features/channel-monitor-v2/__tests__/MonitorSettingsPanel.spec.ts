@@ -35,6 +35,7 @@ function config(): MonitorConfig {
   return {
     version: 2,
     enabled: true,
+    display_view: 'cards',
     refresh_interval_seconds: 60,
     platforms: [
       { platform: 'openai', enabled: false, models: ['gpt-4'] },
@@ -75,6 +76,23 @@ beforeEach(() => {
 })
 
 describe('MonitorSettingsPanel platform configuration', () => {
+  it('saves the site-wide display view and restores it when reopening the panel', async () => {
+    const original = config()
+    const wrapper = await panel(original)
+    const selector = '[aria-label="channelMonitorV2.settings.displayView"]'
+    const views = wrapper.get(selector).findAll('button')
+    expect(views.map(item => item.text())).toEqual(['cards', 'pulse', 'line'].map(key => `channelMonitorV2.trendView.${key}`))
+    expect(views[0].attributes('aria-pressed')).toBe('true')
+    await views[1].trigger('click')
+    await button(wrapper, 'save').trigger('click')
+    await flushPromises()
+    expect(mocks.updateConfig).toHaveBeenCalledWith({ ...original, display_view: 'pulse' })
+    wrapper.unmount()
+    const reloaded = await panel(await mocks.updateConfig.mock.results[0].value)
+    expect(reloaded.get(selector).get('[aria-pressed="true"]').text()).toBe('channelMonitorV2.trendView.pulse')
+    reloaded.unmount()
+  })
+
   it('adds a missing provider and saves its models without changing existing settings', async () => {
     const original = config()
     const wrapper = await panel(original)

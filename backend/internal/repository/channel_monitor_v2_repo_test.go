@@ -227,7 +227,8 @@ func TestChannelMonitorV2EmptyRestrictedScopeReturnsEmptySnapshotWithoutQueries(
 			t.Cleanup(func() { _ = db.Close() })
 			repo := &channelMonitorV2Repository{db: db}
 			cfg := service.ChannelMonitorV2Config{
-				Enabled: true,
+				Enabled:     true,
+				DisplayView: "line",
 				Platforms: []service.ChannelMonitorV2PlatformConfig{{
 					Platform: "openai", Enabled: true, Models: []string{"gpt-5"},
 				}},
@@ -236,7 +237,7 @@ func TestChannelMonitorV2EmptyRestrictedScopeReturnsEmptySnapshotWithoutQueries(
 
 			snapshot, err := repo.GetSnapshot(context.Background(), test.filter, cfg, false)
 			require.NoError(t, err)
-			require.Equal(t, service.ChannelMonitorV2Config{}, snapshot.Config)
+			require.Equal(t, service.ChannelMonitorV2Config{DisplayView: "line"}, snapshot.Config)
 			require.Equal(t, service.ChannelMonitorV2Coverage{}, snapshot.Coverage)
 			require.Equal(t, service.ChannelMonitorV2Metric{}, snapshot.Metrics)
 			require.Equal(t, service.ChannelMonitorV2Health{}, snapshot.Health)

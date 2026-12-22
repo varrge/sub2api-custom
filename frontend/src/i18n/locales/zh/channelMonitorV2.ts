@@ -32,7 +32,13 @@ export default {
     groupBy: {
       label: '展示维度', platform: '平台', platformGroup: '平台 / 分组', platformModel: '平台 / 模型', platformGroupModel: '平台 / 分组 / 模型'
     },
-    trendView: { label: '趋势视图', pulse: '色块矩阵', line: '折线图' },
+    trendView: { label: '趋势视图', cards: '卡片视图', pulse: '脉冲矩阵', line: '趋势曲线' },
+    cards: {
+      availability: '可用率', noData: '暂无数据',
+      history: '健康趋势', now: '现在', pending: '数据尚未覆盖',
+      refreshIn: '{seconds} 秒后刷新',
+      rate: '用户倍率', rateHint: '当前分组的文本 Token 倍率，含适用的高峰倍率',
+    },
     healthMode: { label: '健康显示', overall: '综合', success: '错误率', ttft: '首 Token', cache: '缓存率' },
     tabs: { aria: '明细维度', models: '模型', errors: '错误原因', users: '用户排行' },
     metrics: {
@@ -94,6 +100,8 @@ export default {
       modeV2: 'V2 被动监控',
       enableTitle: '启用 V2 汇总',
       enableHint: '在系统模式为 V2 时生效；关闭后仅停止本配置的汇总，系统模式开关仍在「功能开关」',
+      displayView: '用户端展示方式',
+      displayViewHint: '所有用户统一使用此视图，保存后在下次刷新监控数据时生效。',
       refreshTitle: '汇总频率',
       refreshHint: '影响矩阵时间粒度与刷新节奏',
       refreshAria: '汇总频率',

@@ -1,6 +1,6 @@
 <template>
   <section
-    v-if="groups.length || error"
+    v-if="(!inline && groups.length) || error"
     class="card my-4 !rounded-3xl !border-0 p-4 shadow-sm ring-1 ring-gray-900/5 dark:!bg-dark-800 dark:ring-dark-700 sm:p-5"
   >
     <div class="mb-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -209,6 +209,7 @@ const RING_RADIUS = 19
 const RING_CIRCUMFERENCE = +(2 * Math.PI * RING_RADIUS).toFixed(2)
 
 const { t, locale } = useI18n()
+defineProps<{ inline?: boolean }>()
 const emit = defineEmits<{ 'groups-loaded': [groups: EvaluationGroup[]] }>()
 const groups = ref<EvaluationGroup[]>([])
 const selected = ref<EvaluationGroup | null>(null)

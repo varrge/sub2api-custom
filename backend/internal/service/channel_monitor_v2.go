@@ -39,6 +39,7 @@ type ChannelMonitorV2PlatformConfig struct {
 type ChannelMonitorV2Config struct {
 	Version                int                              `json:"version"`
 	Enabled                bool                             `json:"enabled"`
+	DisplayView            string                           `json:"display_view"`
 	RefreshIntervalSeconds int                              `json:"refresh_interval_seconds"`
 	Platforms              []ChannelMonitorV2PlatformConfig `json:"platforms"`
 	GroupIDs               []int64                          `json:"group_ids"`
@@ -748,6 +749,12 @@ func channelMonitorV2TopUsersWithSelf(items []ChannelMonitorV2UserRow, selfIndex
 }
 
 func normalizeChannelMonitorV2Config(cfg *ChannelMonitorV2Config) error {
+	switch cfg.DisplayView {
+	case "", "cards", "pulse", "line":
+		// Older admin clients omit display_view. Preserve the saved value on update.
+	default:
+		return fmt.Errorf("%w: display_view must be cards, pulse or line", ErrChannelMonitorV2InvalidConfig)
+	}
 	if cfg.RefreshIntervalSeconds == 0 {
 		cfg.RefreshIntervalSeconds = 300
 	}

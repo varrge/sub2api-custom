@@ -160,6 +160,16 @@ func TestChannelMonitorV2MatrixForwardsGroupingAndAdminScope(t *testing.T) {
 	require.ErrorIs(t, err, ErrChannelMonitorV2InvalidGroupBy)
 }
 
+func TestChannelMonitorV2DisplayView(t *testing.T) {
+	for _, view := range []string{"", "cards", "pulse", "line"} {
+		cfg := ChannelMonitorV2Config{DisplayView: view}
+		require.NoError(t, normalizeChannelMonitorV2Config(&cfg))
+		require.Equal(t, view, cfg.DisplayView)
+	}
+	cfg := ChannelMonitorV2Config{DisplayView: "other"}
+	require.ErrorIs(t, normalizeChannelMonitorV2Config(&cfg), ErrChannelMonitorV2InvalidConfig)
+}
+
 func TestChannelMonitorV2ConfigValidation(t *testing.T) {
 	cfg := ChannelMonitorV2Config{
 		Platforms: []ChannelMonitorV2PlatformConfig{
@@ -516,6 +526,7 @@ func TestSnapshotRedactsPublicConfigPolicyFields(t *testing.T) {
 			Config: ChannelMonitorV2Config{
 				Version:                3,
 				Enabled:                true,
+				DisplayView:            "pulse",
 				RefreshIntervalSeconds: 300,
 				Platforms: []ChannelMonitorV2PlatformConfig{
 					{Platform: "openai", Enabled: true, Models: []string{"gpt-5"}},
@@ -537,6 +548,7 @@ func TestSnapshotRedactsPublicConfigPolicyFields(t *testing.T) {
 	require.Empty(t, snap.Config.IgnoredErrorCategories)
 	require.Nil(t, snap.Config.UpdatedBy)
 	require.Empty(t, snap.Config.Platforms[0].Models)
+	require.Equal(t, "pulse", snap.Config.DisplayView)
 	require.Equal(t, 300, snap.Config.RefreshIntervalSeconds)
 	require.Zero(t, snap.Metrics.RequestCount)
 	require.Equal(t, wantHealth, snap.Health)

@@ -32,7 +32,13 @@ export default {
     groupBy: {
       label: 'Group by', platform: 'Platform', platformGroup: 'Platform / Group', platformModel: 'Platform / Model', platformGroupModel: 'Platform / Group / Model'
     },
-    trendView: { label: 'Trend view', pulse: 'Pulse matrix', line: 'Line chart' },
+    trendView: { label: 'Trend view', cards: 'Cards', pulse: 'Pulse matrix', line: 'Line chart' },
+    cards: {
+      availability: 'Availability', noData: 'No data',
+      history: 'Health history', now: 'Now', pending: 'Data not yet available',
+      refreshIn: 'Refresh in {seconds}s',
+      rate: 'Your rate', rateHint: 'Current text token multiplier, including applicable peak pricing',
+    },
     healthMode: { label: 'Health display', overall: 'Overall', success: 'Error rate', ttft: 'First token', cache: 'Cache rate' },
     tabs: { aria: 'Detail dimension', models: 'Models', errors: 'Error reasons', users: 'User ranking' },
     metrics: {
@@ -95,6 +101,8 @@ export default {
       enableTitle: 'Enable V2 aggregation',
       enableHint:
         'Applies when system mode is V2. Turning this off only stops this config’s aggregation; the system mode switch remains under Feature switches.',
+      displayView: 'User status page layout',
+      displayViewHint: 'All users see this layout the next time monitoring data refreshes.',
       refreshTitle: 'Aggregation interval',
       refreshHint: 'Affects matrix time granularity and refresh cadence',
       refreshAria: 'Aggregation interval',

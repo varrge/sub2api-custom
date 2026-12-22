@@ -1,5 +1,10 @@
 # Hardened deployment
 
+The custom release keeps single-process startup by default. Set
+`SUB2API_NO_SUPERVISOR=0` explicitly to opt into the process-level blue-green
+supervisor after validating the host-managed update flow and background jobs.
+`SUB2API_NO_SUPERVISOR=1` always keeps single-process startup.
+
 Production application releases use a fixed GitHub Actions image digest. Do not
 replace a running container's binary through the web updater.
 

@@ -347,6 +347,7 @@ func extractGeminiRoot(root map[string]any) []promptSegment {
 	result = append(result, extractGeminiSystemInstruction(root["system_instruction"])...)
 	result = append(result, extractGemini(root["contents"])...)
 	result = append(result, extractGemini(root["content"])...)
+	result = append(result, extractGeminiInteractionInput(root["input"])...)
 	result = append(result, extractGeminiInstances(root["instances"])...)
 	if requests, ok := root["requests"].([]any); ok {
 		for _, item := range requests {
@@ -360,6 +361,50 @@ func extractGeminiRoot(root map[string]any) []promptSegment {
 			result = append(result, extractGemini(request["content"])...)
 			result = append(result, extractGeminiInstances(request["instances"])...)
 		}
+	}
+	return result
+}
+
+// Interactions accepts a string, content blocks, or role-bearing turns. Only
+// inspect their text/content/parts fields; tool results and media are not text.
+func extractGeminiInteractionInput(value any) []promptSegment {
+	var items []any
+	switch typed := value.(type) {
+	case string:
+		return userPromptSegments([]string{typed})
+	case []any:
+		items = typed
+	case map[string]any:
+		items = []any{typed}
+	default:
+		return nil
+	}
+	var result []promptSegment
+	for _, item := range items {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		role := strings.ToLower(stringValue(entry["role"]))
+		if role != "" && !isClientInstructionRole(role) {
+			continue
+		}
+		switch strings.ToLower(stringValue(entry["type"])) {
+		case "", "message", "text", "input_text", "output_text":
+		default:
+			continue
+		}
+		var content any = []any{entry}
+		if turnContent, exists := entry["content"]; exists {
+			content = turnContent
+		} else if parts, exists := entry["parts"]; exists {
+			content = parts
+		}
+		if object, ok := content.(map[string]any); ok {
+			// The array form of contentTexts applies the text-type filter.
+			content = []any{object}
+		}
+		result = append(result, promptSegmentsForRole(contentTexts(content), role)...)
 	}
 	return result
 }

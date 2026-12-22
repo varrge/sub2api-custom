@@ -430,3 +430,12 @@ func TestFromBodyCandidatesDefaultsSurviveBOMAndContentTypeVariants(t *testing.T
 		}
 	}
 }
+
+func TestFromBodyCandidatesGeminiInteractionsCanonicalBoundary(t *testing.T) {
+	body := []byte(`{"model":"models/gemini-2.5-pro","Model":"models/ gemini-2.5-flash ","model":"gemini-other"}`)
+	require.Equal(t, []string{"gemini-2.5-pro", "gemini-2.5-flash", "gemini-other"}, FromBodyCandidates("/v1beta/interactions", "application/json", body))
+	require.Error(t, ValidateBody("/v1beta/interactions", "application/json", body))
+	for _, route := range []string{"", "/v1/chat/completions", "/v1/responses", "/v1/interactions", "/other/interactions", "/antigravity/v1beta/interactions", "/v1beta/interactions/other"} {
+		require.Equal(t, []string{"models/gemini-2.5-pro", "models/ gemini-2.5-flash", "gemini-other"}, FromBodyCandidates(route, "application/json", body), route)
+	}
+}

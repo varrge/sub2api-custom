@@ -87,6 +87,86 @@ func TestMultiGroupCatalogUnionsPerGroupCustomListsDespiteTemporaryLimits(t *tes
 	require.Equal(t, []string{"first", "shared", "second"}, ids)
 }
 
+func TestMultiGroupCatalogChannelRestrictionsApplyBeforeUnion(t *testing.T) {
+	const platform = service.PlatformDeepseek
+	repo := &multiGroupCatalogAccountRepo{gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{
+		1: {{ID: 1, Platform: platform, Type: service.AccountTypeAPIKey, Credentials: map[string]any{
+			"model_mapping": map[string]any{"alias": "internal", "first": "internal", "shared": "internal", "blocked": "internal"},
+		}}},
+		2: {{ID: 2, Platform: platform, Type: service.AccountTypeAPIKey, Credentials: map[string]any{
+			"model_mapping": map[string]any{"second": "internal", "shared": "internal", "blocked": "internal"},
+		}}},
+	}}}
+	channels := service.NewChannelService(&poolAttemptFakeChannelRepo{
+		platforms: map[int64]string{1: platform, 2: platform},
+		channels: []service.Channel{
+			{ID: 1, Status: service.StatusActive, GroupIDs: []int64{1}, RestrictModels: true,
+				BillingModelSource: service.BillingModelSourceChannelMapped,
+				ModelMapping:       map[string]map[string]string{platform: {"alias": "priced-target"}},
+				ModelPricing:       []service.ChannelModelPricing{{Platform: platform, Models: []string{"priced-target", "first"}}}},
+			{ID: 2, Status: service.StatusActive, GroupIDs: []int64{2}, RestrictModels: true,
+				ModelPricing: []service.ChannelModelPricing{{Platform: platform, Models: []string{"shared", "second"}}}},
+		},
+	}, nil, nil, nil, nil)
+	h := newGatewayModelsHandlerWithChannel(repo, channels)
+	groups := []*service.Group{{ID: 1, Platform: platform}, {ID: 2, Platform: platform}}
+	for _, path := range []string{"/v1/models", "/v1/models?format=codex"} {
+		t.Run(path, func(t *testing.T) {
+			w := serveMultiGroupCatalog(t, h, path, groups...)
+			want := []string{"alias", "first", "second", "shared"}
+			if strings.Contains(path, "codex") {
+				var response codexModelsResponseForTest
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+				require.ElementsMatch(t, want, codexModelSlugsForTest(response.Models))
+			} else {
+				var response gatewayModelsResponseForTest
+				require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+				require.ElementsMatch(t, want, modelIDsForTest(response.Data))
+			}
+		})
+	}
+}
+
+func TestMultiGroupCatalogChannelRoutesRespectEndpointAndPlatform(t *testing.T) {
+	repo := &multiGroupCatalogAccountRepo{gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{
+		1: {{ID: 1, Platform: service.PlatformGemini, Type: service.AccountTypeAPIKey,
+			Credentials: map[string]any{"model_mapping": map[string]any{"gemini-only": "gemini-2.5-pro"}}}},
+	}}}
+	routes := multiGroupCatalogRoutes{routes: []service.CompositeModelRoute{
+		{ID: 1, GroupID: 1, PublicModel: "split-alias", MatchType: service.CompositeRouteMatchExact,
+			TargetPlatform: service.PlatformGemini, UpstreamModel: "gemini-priced", Endpoint: service.CompositeRouteEndpointGemini, Enabled: true},
+		{ID: 2, GroupID: 1, PublicModel: "split-alias", MatchType: service.CompositeRouteMatchExact,
+			TargetPlatform: service.PlatformOpenAI, UpstreamModel: "gpt-unpriced", Endpoint: service.CompositeRouteEndpointResponses, Enabled: true},
+	}}
+	channels := service.NewChannelService(&poolAttemptFakeChannelRepo{
+		platforms: map[int64]string{1: service.PlatformComposite},
+		channels: []service.Channel{{ID: 1, Status: service.StatusActive, GroupIDs: []int64{1}, RestrictModels: true,
+			ModelPricing: []service.ChannelModelPricing{
+				{Platform: service.PlatformGemini, Models: []string{"gemini-priced"}},
+				{Platform: service.PlatformOpenAI, Models: []string{"gemini-only"}},
+			}}},
+	}, nil, nil, nil, nil)
+	h := newGatewayModelsHandlerWithChannel(repo, channels, routes)
+	group := &service.Group{ID: 1, Platform: service.PlatformComposite}
+	w := serveMultiGroupCatalog(t, h, "/v1/models", group)
+	var standard gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &standard))
+	require.Equal(t, []string{"split-alias"}, modelIDsForTest(standard.Data))
+	w = serveMultiGroupCatalog(t, h, "/v1/models?format=codex", group)
+	var codex codexModelsResponseForTest
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &codex))
+	require.Empty(t, codex.Models)
+	w = serveMultiGroupCatalog(t, h, "/v1beta/models", group)
+	var google struct {
+		Models []struct {
+			Name string `json:"name"`
+		} `json:"models"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &google))
+	require.Len(t, google.Models, 1)
+	require.Equal(t, "models/split-alias", google.Models[0].Name)
+}
+
 func TestMultiGroupCatalogAppliesModelGroupsBeforeMerging(t *testing.T) {
 	repo := &multiGroupCatalogAccountRepo{gatewayModelsAccountRepoStub{byGroup: map[int64][]service.Account{
 		1: {{ID: 1, Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Credentials: map[string]any{"model_mapping": map[string]any{"shared": "gpt-3.5-turbo", "first-only": "gpt-3.5-turbo"}}}},

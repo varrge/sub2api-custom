@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 33 // v33: per-group RPM lookup state and merged group privacy fields
+const apiKeyAuthSnapshotVersion = 34 // v34: multigroup snapshots include group image_price_8k
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -490,6 +490,7 @@ func snapshotFromGroup(group *Group) *APIKeyAuthGroupSnapshot {
 		ImagePrice1K:                    group.ImagePrice1K,
 		ImagePrice2K:                    group.ImagePrice2K,
 		ImagePrice4K:                    group.ImagePrice4K,
+		ImagePrice8K:                    group.ImagePrice8K,
 		VideoRateIndependent:            group.VideoRateIndependent,
 		VideoRateMultiplier:             group.VideoRateMultiplier,
 		VideoPrice480P:                  group.VideoPrice480P,
@@ -563,6 +564,7 @@ func snapshotToGroup(group *APIKeyAuthGroupSnapshot) *Group {
 		ImagePrice1K:                    group.ImagePrice1K,
 		ImagePrice2K:                    group.ImagePrice2K,
 		ImagePrice4K:                    group.ImagePrice4K,
+		ImagePrice8K:                    group.ImagePrice8K,
 		VideoRateIndependent:            group.VideoRateIndependent,
 		VideoRateMultiplier:             group.VideoRateMultiplier,
 		VideoPrice480P:                  group.VideoPrice480P,

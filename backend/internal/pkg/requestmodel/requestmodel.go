@@ -138,6 +138,13 @@ func FromBodyCandidates(routePath, contentType string, body []byte) []string {
 			topLevel[i] = strings.TrimPrefix(model, "models/")
 		}
 	}
+	if routePath == "/v1beta/interactions" {
+		// Match the Interactions handler before key/group policy and routing.
+		// Normalize every candidate, retaining duplicate/case-variant checks.
+		for i, model := range topLevel {
+			topLevel[i] = strings.TrimSpace(strings.TrimPrefix(model, "models/"))
+		}
+	}
 	if len(topLevel) > 0 {
 		return topLevel
 	}

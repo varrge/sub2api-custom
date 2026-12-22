@@ -36,7 +36,20 @@ func (h *GatewayHandler) MultiGroupModels(c *gin.Context) bool {
 		if group == nil || codex && group.Platform == service.PlatformTypeSafe {
 			continue
 		}
-		modelAllowed := func(model string) bool { return key.AllowsModelInGroup(model, group.ID) }
+		var filter service.ChannelModelFilter
+		if codex {
+			filter = h.gatewayService.CodexChannelModelFilter(c.Request.Context(), &group.ID)
+		} else if google {
+			filter = h.gatewayService.GeminiChannelModelFilter(c.Request.Context(), &group.ID)
+		} else {
+			filter = h.gatewayService.ChannelModelFilter(c.Request.Context(), &group.ID)
+		}
+		modelAllowed := func(model string) bool {
+			if google {
+				model = strings.TrimPrefix(model, "models/")
+			}
+			return key.AllowsModelInGroup(model, group.ID) && (filter == nil || filter(model))
+		}
 		if !google && group.Platform == service.PlatformOpenAI && group.CodexModelsManifestConfig.Enabled {
 			if h.openAIGatewayService == nil {
 				writeOpenAIModelsError(c, http.StatusInternalServerError, "api_error", "OpenAI model discovery is not configured")
@@ -139,6 +152,7 @@ func (h *GatewayHandler) MultiGroupModels(c *gin.Context) bool {
 			h.errorResponse(c, 503, "api_error", "Failed to load group model catalog")
 			return true
 		}
+		groupIDs = filterDefaultModels(groupIDs, modelAllowed, func(id string) string { return id })
 		catalogs = append(catalogs, service.APIKeyGroupCatalog{Group: group, ModelIDs: groupIDs, ModelAllowed: modelAllowed})
 		for _, id := range groupIDs {
 			id = strings.TrimSpace(id)

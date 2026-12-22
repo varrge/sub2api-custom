@@ -81,3 +81,33 @@ func TestGatewayAccountFallback_LoadFactorDoesNotHideFreeCapacity(t *testing.T) 
 		})
 	}
 }
+
+func TestGatewayAccountFallback_LegacyBusyProbesRestoreStickyBinding(t *testing.T) {
+	for _, initialAccountID := range []int64{0, 1, 2} {
+		t.Run(fmt.Sprintf("initial_%d", initialAccountID), func(t *testing.T) {
+			svc, _, concurrency, group := newGatewayAccountFallbackFixture(PlatformAnthropic, false)
+			cache := &sentinelMissGatewayCache{mockGatewayCacheForPlatform: &mockGatewayCacheForPlatform{
+				sessionBindings: make(map[string]int64),
+			}}
+			if initialAccountID > 0 {
+				cache.sessionBindings["sticky"] = initialAccountID
+			}
+			svc.cache = cache
+			concurrency.acquireResults = map[int64]bool{1: false, 2: false}
+
+			result, err := svc.SelectAccountWithLoadAwareness(t.Context(), &group.ID, "sticky", "", nil, "", 0)
+			require.NoError(t, err)
+			require.False(t, result.Acquired)
+			require.Equal(t, int64(1), result.Account.ID)
+			require.NotNil(t, result.WaitPlan)
+			require.Equal(t, 3, concurrency.acquireAccountCalls, "probe both full pools before constructing the primary wait plan")
+			require.True(t, result.StickyInitialKnown())
+			require.Equal(t, initialAccountID, result.StickyInitialAccountID(), "rejected capacity probes must not replace the original binding snapshot")
+
+			if result.StickySessionBound() {
+				require.NoError(t, svc.RollbackTentativeStickySession(t.Context(), &group.ID, "sticky", result.Account.ID, result.StickyInitialAccountID()))
+			}
+			require.Equal(t, initialAccountID, cache.sessionBindings["sticky"], "an unserved wait selection must restore the pre-request binding")
+		})
+	}
+}

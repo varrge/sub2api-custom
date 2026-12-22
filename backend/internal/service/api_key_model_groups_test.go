@@ -60,3 +60,22 @@ func TestAPIKeyModelGroupsAuthSnapshotIsolation(t *testing.T) {
 	materialized.ModelGroupRoutes["target"][0] = 1
 	require.Equal(t, []int64{2}, snapshot.ModelGroupRoutes["target"])
 }
+
+func TestAPIKeyMultigroupAuthSnapshotRetainsImagePrice8K(t *testing.T) {
+	firstPrice, secondPrice := 0.8, 1.6
+	first := &Group{ID: 1, ImagePrice8K: &firstPrice, RequirePrivacySet: true}
+	second := &Group{ID: 2, ImagePrice8K: &secondPrice, RequireOAuthOnly: true}
+	svc := &APIKeyService{}
+	key := &APIKey{ID: 1, UserID: 2, User: &User{ID: 2}, GroupID: &first.ID,
+		Group: first, GroupIDs: []int64{1, 2}, Groups: []*Group{first, second}, MultiGroupEnabled: true}
+	snapshot := svc.snapshotFromAPIKey(context.Background(), key)
+	require.Equal(t, 34, snapshot.Version)
+	require.Equal(t, &firstPrice, snapshot.Group.ImagePrice8K)
+	require.Equal(t, &secondPrice, snapshot.Groups[1].ImagePrice8K)
+	restored := svc.snapshotToAPIKey("secret", snapshot)
+	require.Equal(t, &firstPrice, restored.Group.ImagePrice8K)
+	require.Equal(t, &secondPrice, restored.Groups[1].ImagePrice8K)
+	require.True(t, restored.Group.RequirePrivacySet)
+	require.True(t, restored.Groups[1].RequireOAuthOnly)
+	require.True(t, restored.MultiGroupEnabled)
+}

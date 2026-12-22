@@ -133,3 +133,10 @@ export function orderedEntitlements(
       a.id - b.id
   )
 }
+
+export function productSaleState(p: GroupBuyProduct, now: number) {
+  if (!p.for_sale) return 'saleDisabled'
+  if (p.sale_starts_at && now < Date.parse(p.sale_starts_at)) return 'saleScheduled'
+  if (p.sale_ends_at && now >= Date.parse(p.sale_ends_at)) return 'saleEnded'
+  return 'saleOpen'
+}

@@ -18,6 +18,37 @@
       </p>
     </section>
 
+    <section class="space-y-3 rounded-xl border border-gray-200 p-4 text-sm dark:border-dark-700">
+      <label class="flex items-center gap-2 font-medium">
+        <input v-model="form.auto_entry" type="checkbox" data-testid="shake-auto-entry" />
+        {{ t('shakeAdmin.autoEntry') }}
+      </label>
+      <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('shakeAdmin.autoEntryHint') }}</p>
+      <label class="flex items-center gap-2 font-medium">
+        <input v-model="freeEnabled" type="checkbox" data-testid="shake-free" />
+        {{ t('shakeAdmin.dailyFree') }}
+      </label>
+      <template v-if="freeEnabled">
+        <div class="grid gap-3 sm:grid-cols-3">
+          <label>{{ t('shakeAdmin.audience') }}
+            <select v-model="daily.audience" class="input mt-1 w-full" data-testid="shake-audience">
+              <option v-for="scope in ['personal', 'enterprise', 'all']" :key="scope" :value="scope">{{ t(`shakeAdmin.${scope}`) }}</option>
+            </select>
+          </label>
+          <label>{{ t('shakeAdmin.dailyCount') }}
+            <input v-model.number="daily.quantity" type="number" class="input mt-1 w-full" min="1" max="100" step="1" required />
+          </label>
+          <label>{{ t('shakeAdmin.cardTier') }}
+            <select v-model="daily.card_tier" data-testid="shake-free-tier" class="input mt-1 w-full">
+              <option v-for="tier in tiers" :key="tier" :value="tier">{{ t(`luckyBox.tier${cap(tier)}`) }}</option>
+            </select>
+          </label>
+        </div>
+        <p class="text-xs leading-5 text-gray-500 dark:text-dark-400">{{ t('shakeAdmin.dailyHint') }}</p>
+        <button v-if="!startLocked && form.rules.length" type="button" class="btn btn-secondary btn-sm" @click="form.rules = []">{{ t('shakeAdmin.removePaidRules') }}</button>
+      </template>
+    </section>
+
     <section>
       <div class="mb-2 flex items-center justify-between">
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('shakeAdmin.rulesTitle') }}</h3>
@@ -26,7 +57,7 @@
         </button>
       </div>
       <p class="mb-3 text-xs text-gray-500 dark:text-dark-400">{{ t('shakeAdmin.rulesHint') }} {{ startLocked ? t('shakeAdmin.rulesLockedHint') : '' }}</p>
-      <p v-if="form.rules.length === 0" class="rounded-lg bg-gray-50 p-3 text-xs text-gray-500 dark:bg-dark-800">{{ t('shakeAdmin.noRules') }}</p>
+      <p v-if="form.rules.length === 0 && !freeEnabled" class="rounded-lg bg-gray-50 p-3 text-xs text-gray-500 dark:bg-dark-800">{{ t('shakeAdmin.noRules') }}</p>
       <div v-for="(rule, i) in form.rules" :key="i" class="mb-2 grid gap-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-800 sm:grid-cols-7" :data-testid="`shake-rule-${i}`">
         <select v-model="rule.source" :disabled="startLocked" class="input" :aria-label="t('shakeAdmin.ruleSource')" @change="normalizeRule(rule)">
           <option value="order">{{ t('shakeAdmin.sourceOrder') }}</option>
@@ -151,6 +182,8 @@ const defaults = (): ShakeConfig => ({
 })
 
 const form = reactive<ShakeConfig>(JSON.parse(JSON.stringify(props.initial ?? defaults())))
+const freeEnabled = ref(!!form.daily_free)
+const daily = reactive<NonNullable<ShakeConfig['daily_free']>>(form.daily_free ?? { quantity: 1, card_tier: 'low', audience: 'personal' })
 const startsAt = ref(toBeijingDateTimeLocal(form.starts_at))
 const endsAt = ref(toBeijingDateTimeLocal(form.ends_at))
 
@@ -176,6 +209,8 @@ const emptyTiers = computed(() => tiers.filter((tier) => !(total(tier) > 0)))
 
 const submit = () => {
   const config: ShakeConfig = JSON.parse(JSON.stringify(form))
+  if (freeEnabled.value) config.daily_free = { ...daily }
+  else delete config.daily_free
   config.starts_at = beijingDateTimeLocalToRfc3339(startsAt.value) ?? ''
   config.ends_at = beijingDateTimeLocalToRfc3339(endsAt.value) ?? ''
   config.rules = config.rules.map((r) => {

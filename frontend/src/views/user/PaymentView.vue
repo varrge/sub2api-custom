@@ -185,7 +185,8 @@
                 </section>
                 <section class="gb-panel space-y-4 p-4 sm:p-5">
                   <h2 class="text-lg font-semibold">{{ t('groupBuy.confirm') }}</h2>
-                  <CouponEntry v-model="appliedCoupon" :selection="selectedMonthCard" :disabled="submitting" @busy="couponBusy = $event" />
+                  <p v-if="selectedMonthCard.product.disable_coupons" class="text-xs text-gray-500 dark:text-dark-400">{{ t('groupBuy.noCoupons') }}</p>
+                  <CouponEntry v-else v-model="appliedCoupon" :selection="selectedMonthCard" :disabled="submitting" @busy="couponBusy = $event" />
                   <PaymentMethodSelector class="month-card-methods" :methods="monthCardMethods" :selected="selectedMethod" :disabled="submitting" @select="selectedMethod = $event" />
                   <p v-if="!hasMonthCardMethod" class="gb-notice gb-notice-warn p-3" role="status">
                     {{ t(hasCnyMethod ? 'payment.amountNoMethod' : 'groupBuy.cnyOnly') }}
@@ -209,6 +210,7 @@
                     :error="rulesError" :model-value="rulesAccepted" :reading-id="ruleReadingId" :disabled="submitting"
                     @update:model-value="monthCardRules.setAccepted" @read="monthCardRules.read" @reload="monthCardRules.load" />
                   <p v-if="selectedMonthCard.team && !canJoin(selectedMonthCard.team, monthCardNow)" class="gb-notice gb-notice-error p-3" role="alert">{{ t('groupBuy.joinUnavailable') }}</p>
+                  <p v-else-if="!selectedMonthCard.team && productSaleState(selectedMonthCard.product, monthCardNow) !== 'saleOpen'" class="gb-notice gb-notice-error p-3" role="alert">{{ t(`groupBuy.${productSaleState(selectedMonthCard.product, monthCardNow)}`) }}</p>
                   <div class="space-y-2">
                     <button class="btn btn-primary w-full" :disabled="!canSubmitMonthCard || submitting" @click="confirmMonthCard">{{ submitting ? t('common.processing') : t('groupBuy.pay', { amount: cny(monthCardTotal) }) }}</button>
                     <button class="btn btn-secondary w-full" :disabled="submitting" @click="showCatalog(purchaseQuery(route.query).groupId)">{{ t('common.cancel') }}</button>
@@ -393,7 +395,7 @@ import QuotaLadder from '@/features/group-buy/QuotaLadder.vue'
 import CouponEntry from '@/features/group-buy/CouponEntry.vue'
 import '@/features/group-buy/glass.css'
 import type { CouponQuote } from '@/types/groupBuy'
-import { canJoin, cny, usd, exactDate, purchaseQuery, purchaseQuota, monthCardFeeCNY } from '@/features/group-buy/model'
+import { canJoin, cny, usd, exactDate, purchaseQuery, purchaseQuota, monthCardFeeCNY, productSaleState } from '@/features/group-buy/model'
 import { groupBuyAPI } from '@/api/groupBuy'
 import PurchaseRulesConsent from '@/features/group-buy/PurchaseRulesConsent.vue'
 import { useMonthCardRules } from '@/features/group-buy/useMonthCardRules'
@@ -566,7 +568,7 @@ const monthCardMethods = computed<PaymentMethodOption[]>(() => enabledMethods.va
 const monthCardFee = computed(() => monthCardFeeCNY(monthCardAmount.value, feeRate.value))
 const monthCardTotal = computed(() => Math.round((monthCardAmount.value + monthCardFee.value) * 100) / 100)
 const hasMonthCardMethod = computed(() => monthCardMethods.value.some(method => method.type === selectedMethod.value && method.available))
-const canSubmitMonthCard = computed(() => checkoutReady.value && !isEnterprise.value && monthCardRules.canPay.value && !couponBusy.value && !!selectedMonthCard.value && hasMonthCardMethod.value && (!selectedMonthCard.value.team || canJoin(selectedMonthCard.value.team, monthCardNow.value)))
+const canSubmitMonthCard = computed(() => checkoutReady.value && !isEnterprise.value && monthCardRules.canPay.value && !couponBusy.value && !!selectedMonthCard.value && hasMonthCardMethod.value && (selectedMonthCard.value.team ? canJoin(selectedMonthCard.value.team, monthCardNow.value) : productSaleState(selectedMonthCard.value.product, monthCardNow.value) === 'saleOpen'))
 function selectMonthCard(selection: MonthCardSelection) {
   if (isEnterprise.value) return
   const fromCatalog = !selectedMonthCard.value

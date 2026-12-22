@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 
 import AppSidebar from '../AppSidebar.vue'
+import { getBoxEntry } from '@/api/luckyBox'
+
+vi.mock('@/api/luckyBox', () => ({ getBoxEntry: vi.fn() }))
 
 const featureSettings = reactive({
   payment_enabled: true,
@@ -49,6 +52,7 @@ vi.mock('@/stores', () => ({
     logout: vi.fn().mockResolvedValue(undefined),
     get user() {
       return {
+        id: 42,
         avatar_url: '',
         email: 'user@example.com',
         role: state.isAdmin ? 'admin' : 'user',
@@ -123,13 +127,33 @@ describe('AppSidebar enterprise navigation', () => {
     featureSettings.payment_enabled = true
     featureSettings.support_ticket_enabled = true
     vi.clearAllMocks()
+    vi.mocked(getBoxEntry).mockReset().mockResolvedValue({ visible: false, serverTime: '2026-12-23T00:00:00+08:00' })
   })
 
   afterEach(() => {
     wrapper?.unmount()
+    vi.useRealTimers()
     host?.remove()
     wrapper = undefined
     host = undefined
+  })
+
+  it.each([true, false])('shows an automatic box entry only during its window (enterprise %s)', async (enterprise) => {
+    vi.useFakeTimers()
+    state.isEnterprise = enterprise
+    const startsAt = '2026-12-24T00:00:00+08:00'
+    const endsAt = '2026-12-24T00:00:02+08:00'
+    vi.mocked(getBoxEntry)
+      .mockResolvedValueOnce({ visible: false, serverTime: '2026-12-23T23:59:59+08:00', startsAt, endsAt })
+      .mockResolvedValueOnce({ visible: true, serverTime: startsAt, startsAt, endsAt })
+      .mockRejectedValueOnce(new Error('offline'))
+    const view = mountSidebar()
+    await flushPromises()
+    expect(view.find('[data-to="/activities/box"]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(view.find('[data-to="/activities/box"]').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(view.find('[data-to="/activities/box"]').exists()).toBe(false)
   })
 
   it('renders enterprise invitation and existing first-level entries in order when payment and tickets are enabled', () => {

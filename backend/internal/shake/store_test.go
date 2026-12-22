@@ -65,6 +65,10 @@ func newTestStore(t *testing.T) (*Store, *sql.DB, *time.Time) {
 	require.NoError(t, err)
 	_, err = db.Exec(string(raw))
 	require.NoError(t, err)
+	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "282_shake_daily_free.sql"))
+	require.NoError(t, err)
+	_, err = db.Exec(string(raw))
+	require.NoError(t, err)
 	now := time.Date(2030, 11, 5, 12, 0, 0, 0, China)
 	s := NewStore(db)
 	s.SetClock(func() time.Time { return now })
@@ -102,7 +106,7 @@ func activeCampaign(t *testing.T, s *Store, cfg Config) *Campaign {
 
 func cards(t *testing.T, db *sql.DB, campaignID string, userID int64) map[string]int {
 	t.Helper()
-	_, counts, err := countCards(context.Background(), db, campaignID, userID)
+	_, counts, err := countCards(context.Background(), db, campaignID, userID, "personal")
 	require.NoError(t, err)
 	return counts
 }

@@ -96,12 +96,14 @@ func shakeResult(c *gin.Context, value any, err error) {
 		response.NotFound(c, "活动或记录不存在")
 	case errors.Is(err, shake.ErrInvalid):
 		response.BadRequest(c, pick("请求参数无效"))
+	case errors.Is(err, shake.ErrFreeChanged):
+		response.ErrorWithDetails(c, http.StatusConflict, "今日免费次数已变化，未扣除开箱卡", "BOX_FREE_CHANGED", nil)
 	case errors.Is(err, shake.ErrNoCard):
 		response.Error(c, http.StatusConflict, "没有可用的该级抽奖卡")
 	case errors.Is(err, shake.ErrClosed):
 		response.Error(c, http.StatusConflict, "活动未开始或已结束，未消耗任何卡片")
 	case errors.Is(err, shake.ErrIneligible):
-		response.Forbidden(c, "摇摇乐仅限有效的个人账号参与")
+		response.Forbidden(c, "该账号不在开箱活动参与范围内")
 	case errors.Is(err, shake.ErrConflict):
 		response.Error(c, http.StatusConflict, pick("状态已变化，请刷新后重试"))
 	default:
@@ -128,10 +130,6 @@ func shakeUser(c *gin.Context) (int64, bool) {
 		response.Unauthorized(c, "User not authenticated")
 		return 0, false
 	}
-	if subject.AccountType == "enterprise" {
-		response.Forbidden(c, "摇摇乐仅限个人账号参与")
-		return 0, false
-	}
 	return subject.UserID, true
 }
 
@@ -150,6 +148,15 @@ func (h *ShakeHandler) invalidateBalance(ctx context.Context, userID int64) {
 
 // User routes.
 
+func (h *ShakeHandler) Entry(c *gin.Context) {
+	if _, ok := shakeUser(c); !ok {
+		return
+	}
+	subject, _ := middleware.GetAuthSubjectFromContext(c)
+	window, err := h.store.Entry(c.Request.Context(), subject.AccountType)
+	shakeResult(c, window, err)
+}
+
 func (h *ShakeHandler) Bootstrap(c *gin.Context) {
 	userID, ok := shakeUser(c)
 	if !ok {
@@ -160,6 +167,7 @@ func (h *ShakeHandler) Bootstrap(c *gin.Context) {
 }
 
 type shakeDrawRequest struct {
+	FreeDay    string `json:"freeDay,omitempty"`
 	RequestID  string `json:"requestId"`
 	CardTier   string `json:"cardTier"`
 	CampaignID string `json:"campaignId"`
@@ -174,7 +182,7 @@ func (h *ShakeHandler) Draw(c *gin.Context) {
 	if !shakeJSON(c, &req, 2048) {
 		return
 	}
-	result, err := h.store.Draw(c.Request.Context(), userID, req.RequestID, req.CampaignID, req.CardTier)
+	result, err := h.store.DrawWithFreeDay(c.Request.Context(), userID, req.RequestID, req.CampaignID, req.CardTier, req.FreeDay)
 	if err == nil && result.BalanceCredited {
 		h.invalidateBalance(c.Request.Context(), userID)
 	}

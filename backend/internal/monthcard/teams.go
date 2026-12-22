@@ -11,12 +11,35 @@ import (
 // Admin deletion preserves a paid seat; refunds still release it immediately.
 const countedTeamCard = `(c.status<>'revoked' OR c.retain_team_seat) AND o.status<>'REFUNDED'`
 
-const teamColumns = `t.id,t.code,t.product_id,t.product_snapshot,
+// Prices, quotas and recruitment duration are frozen. Only admission to a new
+// order follows the live sale controls. Paid callbacks keep the original rules.
+const teamColumns = `t.id,t.code,t.product_id,t.product_snapshot` + teamDetails
+const offeredTeamColumns = `t.id,t.code,t.product_id,t.product_snapshot ||
+ (SELECT jsonb_build_object('for_sale',p.for_sale,'sale_starts_at',p.sale_starts_at,
+ 'sale_ends_at',p.sale_ends_at,'block_join_after_sale',p.block_join_after_sale,'disable_coupons',p.disable_coupons)
+ FROM month_card_products p WHERE p.id=t.product_id)` + teamDetails
+const teamDetails = `,
 	(SELECT COUNT(*) FROM month_card_cards c JOIN payment_orders o ON o.id=c.order_id WHERE c.team_id=t.id AND ` + countedTeamCard + `),
 	t.current_quota_usd,t.starts_at,t.closes_at,t.status,
 	EXISTS(SELECT 1 FROM month_card_cards c WHERE c.team_id=t.id AND c.user_id=$1)`
 
 func scanTeam(row rowScanner, now time.Time) (*Team, error) {
+	t, err := scanTeamSnapshot(row, now)
+	if err != nil {
+		return nil, err
+	}
+	if t.Product.BlockJoinAfterSale {
+		if end := t.Product.SaleEndsAt; end != nil && end.Before(t.ClosesAt) {
+			t.ClosesAt = *end
+		}
+		if t.Status == "recruiting" && !t.Product.onSale(now) {
+			t.Status = "closed"
+		}
+	}
+	return t, nil
+}
+
+func scanTeamSnapshot(row rowScanner, now time.Time) (*Team, error) {
 	var t Team
 	var snapshot []byte
 	if err := row.Scan(&t.ID, &t.Code, &t.ProductID, &snapshot, &t.MemberCount, &t.CurrentQuotaUSD, &t.StartsAt, &t.ClosesAt, &t.Status, &t.Joined); err != nil {
@@ -40,15 +63,15 @@ func scanTeam(row rowScanner, now time.Time) (*Team, error) {
 
 func (s *Store) ListTeams(ctx context.Context, userID, groupID int64, admin bool) ([]Team, error) {
 	now := s.now()
-	query := `SELECT ` + teamColumns + ` FROM month_card_teams t WHERE ($2::bigint=0 OR t.group_id=$2)`
+	query := `SELECT ` + offeredTeamColumns + ` FROM month_card_teams t WHERE ($2::bigint=0 OR t.group_id=$2)`
 	if !admin {
-		query += ` AND t.status='recruiting' AND t.closes_at>$3
-			AND EXISTS (SELECT 1 FROM month_card_products p JOIN groups g ON g.id=p.group_id
-				WHERE p.id=t.product_id AND p.for_sale AND g.status='active' AND g.deleted_at IS NULL AND g.subscription_type='subscription')
-			AND t.id IN (SELECT id FROM (SELECT t2.id,ROW_NUMBER() OVER (PARTITION BY t2.product_id ORDER BY t2.starts_at,t2.id) AS rn
-				FROM month_card_teams t2 WHERE t2.status='recruiting' AND t2.closes_at>$3
-				AND EXISTS (SELECT 1 FROM month_card_products p2 JOIN groups g2 ON g2.id=p2.group_id
-					WHERE p2.id=t2.product_id AND p2.for_sale AND g2.status='active' AND g2.deleted_at IS NULL AND g2.subscription_type='subscription')) visible WHERE visible.rn=1)`
+		query += ` AND t.id IN (
+   SELECT DISTINCT ON (t2.product_id) t2.id FROM month_card_teams t2
+   JOIN month_card_products p ON p.id=t2.product_id JOIN groups g ON g.id=p.group_id
+   WHERE t2.status='recruiting' AND t2.closes_at>$3 AND p.for_sale
+    AND (p.sale_starts_at IS NULL OR p.sale_starts_at<=$3) AND (p.sale_ends_at IS NULL OR $3<p.sale_ends_at)
+    AND g.status='active' AND g.deleted_at IS NULL AND g.subscription_type='subscription'
+   ORDER BY t2.product_id,t2.starts_at,t2.id)`
 	}
 	if admin {
 		query += ` ORDER BY t.starts_at DESC,t.id DESC LIMIT 200`
@@ -76,7 +99,7 @@ func (s *Store) ListTeams(ctx context.Context, userID, groupID int64, admin bool
 }
 
 func (s *Store) GetTeam(ctx context.Context, code string, userID int64) (*Team, error) {
-	return scanTeam(s.db.QueryRowContext(ctx, `SELECT `+teamColumns+` FROM month_card_teams t WHERE t.code=$2`, userID, strings.TrimSpace(code)), s.now())
+	return scanTeam(s.db.QueryRowContext(ctx, `SELECT `+offeredTeamColumns+` FROM month_card_teams t WHERE t.code=$2`, userID, strings.TrimSpace(code)), s.now())
 }
 
 // CancelRecruitment is admin-only at the HTTP boundary. The team row lock is
@@ -93,7 +116,7 @@ func (s *Store) CancelRecruitment(ctx context.Context, code string) (*Team, erro
 		return nil, notFound(err)
 	}
 	now := s.now()
-	team, err := scanTeam(tx.QueryRowContext(ctx, `SELECT `+teamColumns+` FROM month_card_teams t WHERE t.id=$2`, 0, id), now)
+	team, err := scanTeam(tx.QueryRowContext(ctx, `SELECT `+offeredTeamColumns+` FROM month_card_teams t WHERE t.id=$2`, 0, id), now)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +165,7 @@ func (s *Store) PreparePurchase(ctx context.Context, userID, productID int64, mo
 		if err != nil {
 			return nil, err
 		}
-		if !p.ForSale {
+		if !p.onSale(s.now()) {
 			return nil, fmt.Errorf("%w: product is not for sale", ErrInvalid)
 		}
 	default:

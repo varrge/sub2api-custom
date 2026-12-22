@@ -185,6 +185,9 @@ func (s *Store) PreviewCoupon(ctx context.Context, userID, productID int64, mode
 }
 
 func QuoteCoupon(ctx context.Context, db CouponDB, userID int64, product Product, code string, lock bool, now time.Time) (*CouponQuote, error) {
+	if product.DisableCoupons {
+		return nil, couponError("该商品不支持优惠码")
+	}
 	query := `SELECT account_type FROM users WHERE id=$1 AND deleted_at IS NULL`
 	if lock {
 		query += ` FOR UPDATE`

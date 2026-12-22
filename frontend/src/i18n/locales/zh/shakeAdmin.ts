@@ -1,5 +1,15 @@
 export default {
   shakeAdmin: {
+    autoEntry: '活动期间自动显示开箱入口',
+    autoEntryHint: '入口按北京时间显示和隐藏。个人用户的常驻入口开关仍有效。企业用户仅能参加面向企业的每日免费活动。',
+    dailyFree: '每日免费开箱',
+    audience: '免费参与范围',
+    personal: '个人用户',
+    enterprise: '企业用户',
+    all: '全部用户',
+    dailyCount: '每人每天次数',
+    dailyHint: '北京时间零点重置，未使用次数不结转。同档位优先使用免费次数。下方的订单与消费发卡规则独立生效。',
+    removePaidRules: '清空订单与消费发卡规则',
     title: '摇摇乐管理',
     description: '原生开箱活动：发卡规则、奖池、补发与消费榜发卡',
     campaignsTitle: '摇摇乐活动',

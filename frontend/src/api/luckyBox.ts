@@ -69,7 +69,24 @@ export interface BoxProgressEntry {
   cardsEarned: number
 }
 
+export interface BoxDailyFree {
+  day: string
+  resetsAt: string
+  quantity: number
+  remaining: number
+  cardTier: BoxCardTier
+}
+
+export interface BoxEntry {
+  serverTime: string
+  startsAt?: string
+  endsAt?: string
+  visible: boolean
+}
+
 export interface BoxBootstrap {
+  serverTime?: string
+  dailyFree?: BoxDailyFree
   campaign: BoxCampaign | null
   availableCards: number
   availableCardsByTier: Record<BoxCardTier, number>
@@ -79,12 +96,14 @@ export interface BoxBootstrap {
 }
 
 export interface BoxDrawResponse {
+  dailyFree?: BoxDailyFree
   draw: BoxDraw
   availableCards: number
   availableCardsByTier: Record<BoxCardTier, number>
 }
 
 export interface BoxDrawRequest {
+  freeDay?: string
   requestId: string
   cardTier: BoxCardTier
   campaignId: string
@@ -100,6 +119,11 @@ export type BoxDrawRecovery = (BoxDrawResponse & { found: true }) | ({
 
 export async function recoverBoxDraw(payload: BoxDrawRequest, signal?: AbortSignal): Promise<BoxDrawRecovery> {
   const { data } = await apiClient.post('/activities/box/draws/recover', payload, { signal })
+  return data
+}
+
+export async function getBoxEntry(signal?: AbortSignal): Promise<BoxEntry> {
+  const { data } = await apiClient.get<BoxEntry>('/activities/box/entry', { signal })
   return data
 }
 

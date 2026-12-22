@@ -136,6 +136,8 @@ func RegisterUserRoutes(
 			authenticated.POST("/activities/campaigns/:id/treasure/find", panelRateLimiter.Heavy(), h.ActivityCampaigns.TreasureFind)
 		}
 		if h.Shake != nil {
+			// The sidebar only reads the campaign window under the panel's global limit.
+			authenticated.GET("/activities/box/entry", h.Shake.Entry)
 			authenticated.GET("/activities/box/bootstrap", panelRateLimiter.Heavy(), h.Shake.Bootstrap)
 			authenticated.POST("/activities/box/draws", panelRateLimiter.Heavy(), h.Shake.Draw)
 			authenticated.POST("/activities/box/draws/recover", panelRateLimiter.Heavy(), h.Shake.Recover)

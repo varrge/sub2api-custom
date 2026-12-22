@@ -52,6 +52,7 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	_, err = db.Exec(`INSERT INTO users(id,email,password_hash,role,account_type) VALUES
  (1,'shake-user@example.test','unused','user','personal'),
  (2,'shake-other@example.test','unused','user','personal'),
+ (3,'shake-business@example.test','unused','user','enterprise'),
  (9,'shake-admin@example.test','unused','admin','personal')`)
 	require.NoError(t, err)
 	now := time.Date(2030, 11, 5, 12, 0, 0, 0, shake.China)
@@ -65,17 +66,25 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	// user routes use a test harness.
 	identity := func(c *gin.Context) {
 		uid := int64(1)
+		account := "personal"
 		switch c.GetHeader("X-Test-Identity") {
 		case "admin":
 			uid = 9
 		case "other":
 			uid = 2
+		case "enterprise":
+			uid = 3
+			account = "enterprise"
+			if !middleware.EnterprisePanelPathAllowed(c.Request.URL.Path) {
+				c.AbortWithStatus(http.StatusForbidden)
+				return
+			}
 		case "user":
 		default:
 			c.AbortWithStatus(http.StatusUnauthorized)
 			return
 		}
-		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: uid, AccountType: "personal"})
+		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: uid, AccountType: account})
 		c.Next()
 	}
 	adminGroup := router.Group("/api/v1/admin", identity, func(c *gin.Context) {
@@ -94,6 +103,7 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	})
 	registerShakeAdminRoutes(adminGroup, h, stepUp)
 	userGroup := router.Group("/api/v1/activities/box", identity)
+	userGroup.GET("/entry", h.Entry)
 	userGroup.GET("/bootstrap", h.Bootstrap)
 	userGroup.POST("/draws", h.Draw)
 	userGroup.POST("/draws/recover", h.Recover)
@@ -124,6 +134,7 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	request("GET", "/api/v1/admin/shake/campaigns", "user", false, nil, 403)
 	amount := 1.25
 	cfg := shake.Config{Name: "HTTP flow", StartsAt: now.Add(-time.Hour), EndsAt: now.Add(time.Hour), Rules: []shake.Rule{},
+		AutoEntry: true, DailyFree: &shake.DailyFreeConfig{Quantity: 1, Audience: "enterprise", CardTier: "low"},
 		Prizes: []shake.Prize{{Name: "Balance prize", Type: "balance", Amount: &amount, Rarity: "rare", Weights: shake.Weights{Low: 1, Medium: 1, High: 1}}}}
 	raw := request("POST", "/api/v1/admin/shake/campaigns", "admin", false, cfg, 200)
 	var campaign shake.Campaign
@@ -167,7 +178,28 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	require.Zero(t, balance)
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM redeem_codes WHERE used_by=1 AND type='shake_balance'`).Scan(&ledgerCount))
 	require.Equal(t, 2, ledgerCount)
+	const box = "/api/v1/activities/box"
+	require.False(t, middleware.EnterprisePanelPathAllowed("/api/v1/activities/leaderboard"))
+	var window shake.EntryWindow
+	require.NoError(t, json.Unmarshal(request("GET", box+"/entry", "enterprise", false, nil, 200), &window))
+	require.True(t, window.Visible)
+	var page shake.Bootstrap
+	require.NoError(t, json.Unmarshal(request("GET", box+"/bootstrap", "enterprise", false, nil, 200), &page))
+	require.NotNil(t, page.DailyFree)
+	require.True(t, page.ServerTime.Equal(now))
+	free := map[string]any{"requestId": "http-free-enterprise", "campaignId": campaign.ID, "cardTier": "low", "freeDay": page.DailyFree.Day}
+	request("POST", box+"/draws", "enterprise", false, free, 200)
+	require.NoError(t, json.Unmarshal(request("POST", box+"/draws/recover", "enterprise", false, free, 200), &recovery))
+	require.True(t, recovery.Found)
+	require.NotNil(t, recovery.DailyFree)
+	require.Zero(t, recovery.DailyFree.Remaining)
+	free["requestId"] = "http-free-second-attempt"
+	request("POST", box+"/draws", "enterprise", false, free, 409)
+	require.NoError(t, db.QueryRow(`SELECT balance FROM users WHERE id=3`).Scan(&balance))
+	require.Equal(t, amount, balance)
 	request("POST", path+"/end", "admin", true, reason, 200)
+	require.NoError(t, json.Unmarshal(request("GET", box+"/entry", "enterprise", false, nil, 200), &window))
+	require.False(t, window.Visible)
 	var available int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM shake_cards WHERE campaign_id=$1 AND status='available'`, campaign.ID).Scan(&available))
 	require.Zero(t, available)

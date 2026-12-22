@@ -29,6 +29,7 @@
           <span class="gb-accent text-xl font-bold">{{ cny(product.price_cny) }}</span>
           <span class="text-xs text-gray-500 dark:text-gray-400">/ {{ t('groupBuy.cardValidity') }}</span>
         </p>
+        <p v-if="product.sale_ends_at" class="gb-accent mt-2 text-xs">{{ t('groupBuy.saleUntil') }} {{ formatBeijingDateTimeToMinute(product.sale_ends_at) }}</p>
         <dl class="mt-3 space-y-1 border-y border-gray-200/70 py-3 text-sm dark:border-dark-600">
           <div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('groupBuy.baseQuota') }}</dt><dd class="font-semibold tabular-nums text-gray-900 dark:text-white">{{ usd(product.base_quota_usd) }}</dd></div>
           <div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-gray-500 dark:text-gray-400">{{ t('groupBuy.weeklyQuota') }}</dt><dd class="tabular-nums text-gray-700 dark:text-gray-300">{{ usd(product.base_quota_usd / 4) }}</dd></div>
@@ -61,11 +62,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { groupBuyAPI } from '@/api/groupBuy'
 import type { GroupBuyProduct, MonthCardSelection } from '@/types/groupBuy'
-import { cny, quotaSteps, usd } from './model'
+import { useTimestamp } from '@vueuse/core'
+import { formatBeijingDateTimeToMinute } from '@/utils/beijingDateTime'
+import { cny, productSaleState, quotaSteps, usd } from './model'
 import ProductDetailsDialog from './ProductDetailsDialog.vue'
 import './glass.css'
 
@@ -77,7 +80,8 @@ const loading = ref(true)
 const error = ref('')
 const detailsOpen = ref(false)
 const detailProduct = ref<GroupBuyProduct | null>(null)
-const onSale = computed(() => products.value.filter(p => p.for_sale))
+const now = useTimestamp({ interval: 1000 })
+const onSale = computed(() => products.value.filter(p => productSaleState(p, now.value) === 'saleOpen'))
 const groups = computed(() => new Map(onSale.value.map(p => [p.group_id, p.group_name])))
 const filteredProducts = computed(() => onSale.value.filter(p => !props.groupId || p.group_id === props.groupId))
 const previewFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 8 })
@@ -92,6 +96,16 @@ async function load() {
   try { products.value = await groupBuyAPI.products() } catch { error.value = t('groupBuy.loadFailed') } finally { loading.value = false }
 }
 onMounted(load)
+// Upcoming products are deliberately absent from the public API. Refresh the
+// open catalog on the minute without replacing the current list on a failure.
+watch(() => Math.floor(now.value / 60_000), async () => {
+  if (document.hidden || loading.value || error.value) return
+  try {
+    products.value = await groupBuyAPI.products()
+  } catch {
+    // Keep the last list. The sale-end filter above still applies.
+  }
+})
 </script>
 
 <style scoped>

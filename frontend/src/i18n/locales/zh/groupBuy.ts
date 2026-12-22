@@ -1,5 +1,16 @@
 export default {
   groupBuy: {
+    saleDisabled: '未上架',
+    saleScheduled: '待开售',
+    saleOpen: '销售中',
+    saleEnded: '已结束',
+    saleFrom: '开售时间（北京）',
+    saleUntil: '截止时间（北京）',
+    saleWindowHint: '开始时间和截止时间均可留空。到截止时刻停止独购和开团，已购卡继续有效。',
+    saleOffHint: '当前只保存商品。勾选「上架销售」后才会按时间自动开售。',
+    blockLateJoin: '下架后停止通过团号或分享链接参团',
+    noCoupons: '该商品不支持优惠码',
+    saleInvalidRange: '销售截止时间必须晚于开售时间',
     giftCards: "赠送额度卡",
     giftLabel: "赠送额度卡",
     giftNoReset: "一次性总额度，用完不重置",

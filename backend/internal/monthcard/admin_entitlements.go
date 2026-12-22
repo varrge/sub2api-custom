@@ -77,7 +77,10 @@ const effectiveTeamCard = `c.status IN ('active','frozen') AND o.status<>'REFUND
 
 // Match scanTeam's effective status before counting and paginating.
 const adminTeamsWhere = ` WHERE ($3::bigint=0 OR t.group_id=$3)
-	AND ($7='' OR $7=CASE WHEN t.status='recruiting' AND t.closes_at<=$2 THEN 'closed' ELSE t.status END)
+	AND ($7='' OR $7=CASE WHEN t.status='recruiting' AND (t.closes_at<=$2 OR EXISTS (
+		SELECT 1 FROM month_card_products p WHERE p.id=t.product_id AND p.block_join_after_sale
+		AND (NOT p.for_sale OR p.sale_starts_at>$2 OR p.sale_ends_at<=$2)
+	)) THEN 'closed' ELSE t.status END)
 	AND ($4='' OR t.code ILIKE $4 OR t.product_snapshot->>'name' ILIKE $4
 	 OR t.product_snapshot->>'group_name' ILIKE $4 OR EXISTS (
 		SELECT 1 FROM month_card_cards c JOIN users u ON u.id=c.user_id
@@ -113,7 +116,7 @@ func (s *Store) ListAdminTeamEntitlements(ctx context.Context, f AdminEntitlemen
 		usage AS (SELECT team_id,COUNT(*) AS active_cards,SUM(total_quota_usd) AS total_quota,
 		 SUM(total_used_usd) AS total_used,SUM(weekly_quota_usd) AS weekly_quota,
 		 SUM(weekly_used_usd) AS weekly_used,MAX(expires_at) AS expires_at FROM card_data GROUP BY team_id)
-		SELECT ` + teamColumns + `,COALESCE(a.active_cards,0),COALESCE(a.total_quota,0),COALESCE(a.total_used,0),
+		SELECT ` + offeredTeamColumns + `,COALESCE(a.active_cards,0),COALESCE(a.total_quota,0),COALESCE(a.total_used,0),
 		 COALESCE(a.weekly_quota,0),COALESCE(a.weekly_used,0),a.expires_at
 		FROM selected_teams t LEFT JOIN usage a ON a.team_id=t.id ORDER BY t.starts_at DESC,t.id DESC`
 	rows, err := tx.QueryContext(ctx, query, append(args, f.PageSize, (f.Page-1)*f.PageSize)...)

@@ -84,7 +84,7 @@ func (s *Store) Fulfill(ctx context.Context, orderID, userID int64, paidAt time.
 			return nil, err
 		}
 		// Read after the team lock so capacity includes the previous buyer's card.
-		team, err = scanTeam(tx.QueryRowContext(ctx, `SELECT `+teamColumns+` FROM month_card_teams t WHERE t.id=$2`, userID, lockedTeamID), s.now())
+		team, err = scanTeamSnapshot(tx.QueryRowContext(ctx, `SELECT `+teamColumns+` FROM month_card_teams t WHERE t.id=$2`, userID, lockedTeamID), s.now())
 		if err != nil {
 			if errors.Is(err, ErrNotFound) {
 				return nil, ErrCannotJoin

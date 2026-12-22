@@ -16,12 +16,13 @@ import (
 )
 
 var (
-	ErrNotFound   = errors.New("shake: not found")
-	ErrInvalid    = errors.New("shake: invalid input")
-	ErrConflict   = errors.New("shake: state conflict")
-	ErrClosed     = errors.New("shake: campaign not open")
-	ErrNoCard     = errors.New("shake: no card available")
-	ErrIneligible = errors.New("shake: personal accounts only")
+	ErrNotFound    = errors.New("shake: not found")
+	ErrInvalid     = errors.New("shake: invalid input")
+	ErrConflict    = errors.New("shake: state conflict")
+	ErrClosed      = errors.New("shake: campaign not open")
+	ErrNoCard      = errors.New("shake: no card available")
+	ErrFreeChanged = errors.New("shake: daily chance changed")
+	ErrIneligible  = errors.New("shake: account not eligible")
 )
 
 var China = time.FixedZone("Asia/Shanghai", 8*60*60)
@@ -114,11 +115,13 @@ type Prize struct {
 // Config is the editable part of a campaign. Time windows are fixed once a
 // campaign leaves draft.
 type Config struct {
-	Name     string    `json:"name"`
-	StartsAt time.Time `json:"starts_at"`
-	EndsAt   time.Time `json:"ends_at"`
-	Rules    []Rule    `json:"rules"`
-	Prizes   []Prize   `json:"prizes"`
+	AutoEntry bool             `json:"auto_entry,omitempty"`
+	DailyFree *DailyFreeConfig `json:"daily_free,omitempty"`
+	Name      string           `json:"name"`
+	StartsAt  time.Time        `json:"starts_at"`
+	EndsAt    time.Time        `json:"ends_at"`
+	Rules     []Rule           `json:"rules"`
+	Prizes    []Prize          `json:"prizes"`
 }
 
 func finitePositive(v float64) bool { return v > 0 && !math.IsInf(v, 0) && !math.IsNaN(v) }
@@ -131,6 +134,11 @@ func (c *Config) Normalize() error {
 	}
 	if c.StartsAt.IsZero() || !c.EndsAt.After(c.StartsAt) || c.EndsAt.Sub(c.StartsAt) > 366*24*time.Hour {
 		return fmt.Errorf("%w: 结束时间必须晚于开始时间，且活动不超过366天", ErrInvalid)
+	}
+	if d := c.DailyFree; d != nil {
+		if !validTier(d.CardTier) || d.Quantity < 1 || d.Quantity > 100 || (d.Audience != "personal" && d.Audience != "enterprise" && d.Audience != "all") {
+			return fmt.Errorf("%w: 请检查每日免费次数、档位及参与范围", ErrInvalid)
+		}
 	}
 	if len(c.Rules) > 50 {
 		return fmt.Errorf("%w: 最多50条发卡规则", ErrInvalid)

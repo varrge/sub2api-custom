@@ -6,16 +6,17 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/shopspring/decimal"
 )
 
-const productColumns = `p.id,p.group_id,g.name,g.platform,p.name,p.description,p.price_cny,p.base_quota_usd,p.tiers,p.max_members,p.recruitment_hours,p.for_sale,p.sort_order`
+const productColumns = `p.id,p.group_id,g.name,g.platform,p.name,p.description,p.price_cny,p.base_quota_usd,p.tiers,p.max_members,p.recruitment_hours,p.for_sale,p.sort_order,p.sale_starts_at,p.sale_ends_at,p.block_join_after_sale,p.disable_coupons`
 
 func scanProduct(row rowScanner) (*Product, error) {
 	var p Product
 	var tiers []byte
-	if err := row.Scan(&p.ID, &p.GroupID, &p.GroupName, &p.Platform, &p.Name, &p.Description, &p.PriceCNY, &p.BaseQuotaUSD, &tiers, &p.MaxMembers, &p.RecruitmentHours, &p.ForSale, &p.SortOrder); err != nil {
+	if err := row.Scan(&p.ID, &p.GroupID, &p.GroupName, &p.Platform, &p.Name, &p.Description, &p.PriceCNY, &p.BaseQuotaUSD, &tiers, &p.MaxMembers, &p.RecruitmentHours, &p.ForSale, &p.SortOrder, &p.SaleStartsAt, &p.SaleEndsAt, &p.BlockJoinAfterSale, &p.DisableCoupons); err != nil {
 		return nil, notFound(err)
 	}
 	if err := json.Unmarshal(tiers, &p.Tiers); err != nil {
@@ -26,11 +27,13 @@ func scanProduct(row rowScanner) (*Product, error) {
 
 func (s *Store) ListProducts(ctx context.Context, admin bool) ([]Product, error) {
 	query := `SELECT ` + productColumns + ` FROM month_card_products p JOIN groups g ON g.id=p.group_id`
+	var args []any
 	if !admin {
-		query += ` WHERE p.for_sale AND g.deleted_at IS NULL AND g.status='active' AND g.subscription_type='subscription'`
+		args = append(args, s.now())
+		query += ` WHERE p.for_sale AND (p.sale_starts_at IS NULL OR p.sale_starts_at <= $1) AND (p.sale_ends_at IS NULL OR $1 < p.sale_ends_at) AND g.deleted_at IS NULL AND g.status='active' AND g.subscription_type='subscription'`
 	}
 	query += ` ORDER BY p.sort_order,p.id`
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -50,11 +53,18 @@ func (s *Store) GetProduct(ctx context.Context, id int64) (*Product, error) {
 	return scanProduct(s.db.QueryRowContext(ctx, `SELECT `+productColumns+` FROM month_card_products p JOIN groups g ON g.id=p.group_id WHERE p.id=$1`, id))
 }
 
+func (p Product) onSale(now time.Time) bool {
+	return p.ForSale && (p.SaleStartsAt == nil || !now.Before(*p.SaleStartsAt)) && (p.SaleEndsAt == nil || now.Before(*p.SaleEndsAt))
+}
+
 func validMoney(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) && v > 0 && v < 1e12 }
 
 func validateProduct(p *Product) error {
 	if p == nil {
 		return fmt.Errorf("%w: product is required", ErrInvalid)
+	}
+	if p.SaleStartsAt != nil && p.SaleEndsAt != nil && !p.SaleEndsAt.After(*p.SaleStartsAt) {
+		return fmt.Errorf("%w: 销售结束时间必须晚于开始时间", ErrInvalid)
 	}
 	p.Name = strings.TrimSpace(p.Name)
 	if p.ID < 0 || p.GroupID <= 0 || p.Name == "" || len([]rune(p.Name)) > 100 || len(p.Description) > 10000 {
@@ -107,13 +117,13 @@ func (s *Store) SaveProduct(ctx context.Context, p *Product) error {
 	if err != nil {
 		return err
 	}
-	args := []any{p.GroupID, p.Name, p.Description, decimal.NewFromFloat(p.PriceCNY).StringFixed(8), decimal.NewFromFloat(p.BaseQuotaUSD).StringFixed(8), string(tiers), p.MaxMembers, p.RecruitmentHours, p.ForSale, p.SortOrder}
+	args := []any{p.GroupID, p.Name, p.Description, decimal.NewFromFloat(p.PriceCNY).StringFixed(8), decimal.NewFromFloat(p.BaseQuotaUSD).StringFixed(8), string(tiers), p.MaxMembers, p.RecruitmentHours, p.ForSale, p.SortOrder, p.SaleStartsAt, p.SaleEndsAt, p.BlockJoinAfterSale, p.DisableCoupons}
 	if p.ID == 0 {
-		err = tx.QueryRowContext(ctx, `INSERT INTO month_card_products(group_id,name,description,price_cny,base_quota_usd,tiers,max_members,recruitment_hours,for_sale,sort_order) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10) RETURNING id`, args...).Scan(&p.ID)
+		err = tx.QueryRowContext(ctx, `INSERT INTO month_card_products(group_id,name,description,price_cny,base_quota_usd,tiers,max_members,recruitment_hours,for_sale,sort_order,sale_starts_at,sale_ends_at,block_join_after_sale,disable_coupons) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, args...).Scan(&p.ID)
 	} else {
 		args = append(args, p.ID)
 		var id int64
-		err = tx.QueryRowContext(ctx, `UPDATE month_card_products SET group_id=$1,name=$2,description=$3,price_cny=$4,base_quota_usd=$5,tiers=$6::jsonb,max_members=$7,recruitment_hours=$8,for_sale=$9,sort_order=$10,updated_at=NOW() WHERE id=$11 RETURNING id`, args...).Scan(&id)
+		err = tx.QueryRowContext(ctx, `UPDATE month_card_products SET group_id=$1,name=$2,description=$3,price_cny=$4,base_quota_usd=$5,tiers=$6::jsonb,max_members=$7,recruitment_hours=$8,for_sale=$9,sort_order=$10,sale_starts_at=$11,sale_ends_at=$12,block_join_after_sale=$13,disable_coupons=$14,updated_at=NOW() WHERE id=$15 RETURNING id`, args...).Scan(&id)
 	}
 	if err != nil {
 		return notFound(err)

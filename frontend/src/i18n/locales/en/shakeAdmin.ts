@@ -1,5 +1,15 @@
 export default {
   shakeAdmin: {
+    autoEntry: 'Show the entry during the campaign',
+    autoEntryHint: 'Uses Beijing time. The permanent personal entry remains independent. Enterprise users need an eligible daily giveaway.',
+    dailyFree: 'Free daily draws',
+    audience: 'Eligible accounts',
+    personal: 'Personal',
+    enterprise: 'Enterprise',
+    all: 'All accounts',
+    dailyCount: 'Draws per user per day',
+    dailyHint: 'Resets at midnight Beijing time. Unused draws expire. Free draws are spent first within their tier. Other card rules still apply.',
+    removePaidRules: 'Clear order and usage rules',
     title: 'Lucky Box',
     description: 'Native box campaigns: card rules, prize pool, grants and leaderboard rewards',
     campaignsTitle: 'Box campaigns',

@@ -248,6 +248,7 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { useBatchImageAccess, useImageGenerationAccess } from '@/composables/useBatchImageAccess'
+import { useBoxEntry } from '@/composables/useBoxEntry'
 
 interface NavItem {
   path: string
@@ -741,7 +742,12 @@ const flagAffiliate = makeSidebarFlag(FeatureFlags.affiliate)
 const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagActivityCampaigns = makeSidebarFlag(FeatureFlags.activityCampaigns)
-const flagNativeBoxEntry = makeSidebarFlag(FeatureFlags.nativeBoxEntry)
+const manualBoxEntry = makeSidebarFlag(FeatureFlags.nativeBoxEntry)
+const autoBoxEntry = useBoxEntry(() => {
+  if (authStore.isSimpleMode || !user.value?.id) return null
+  return `${user.value.id}:${authStore.isEnterprise}`
+})
+const flagNativeBoxEntry = () => manualBoxEntry() || autoBoxEntry.value
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
 const flagAdminPayment = () => adminSettingsStore.paymentEnabled
@@ -813,6 +819,7 @@ const enterpriseNavItems = computed((): NavItem[] => applyFeatureFlags([
   { path: '/keys', label: t('enterpriseNav.apiKeys'), icon: KeyIcon },
   { path: '/tutorial', label: t('tutorial.title'), icon: FolderIcon, featureFlag: flagTutorial },
   { path: '/purchase', label: t('enterpriseNav.recharge'), icon: RechargeSubscriptionIcon, featureFlag: flagPayment },
+  { path: '/activities/box', label: t('nav.box'), icon: GiftIcon, featureFlag: () => autoBoxEntry.value },
   { path: '/invitations', label: t('invitations.title'), icon: UsersIcon },
   { path: '/profile', label: t('enterpriseNav.profile'), icon: UserIcon },
   { path: '/tickets', label: t('enterpriseNav.tickets'), icon: TicketIcon, featureFlag: flagSupportTicket, badge: () => supportTicketStore.userUnreadCount },

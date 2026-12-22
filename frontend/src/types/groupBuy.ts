@@ -15,6 +15,10 @@ export interface GroupBuyProduct {
   max_members: number
   recruitment_hours: number
   for_sale: boolean
+  sale_starts_at?: string | null
+  sale_ends_at?: string | null
+  block_join_after_sale?: boolean
+  disable_coupons?: boolean
   sort_order: number
 }
 export interface GroupBuyTeam {

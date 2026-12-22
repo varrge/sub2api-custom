@@ -14,7 +14,7 @@
 
 | 部分 | 位置 |
 | --- | --- |
-| 迁移 | `backend/migrations/275_native_shake.sql` |
+| 迁移 | `backend/migrations/275_native_shake.sql`、`backend/migrations/282_shake_daily_free.sql` |
 | 领域与存储 | `backend/internal/shake/`（`types.go` 配置校验，`store.go` 活动生命周期，`issue.go` 发卡，`draw.go` 抽奖/恢复/作废，`rewards.go` 消费榜发卡，`worker.go` 后台任务） |
 | HTTP | `backend/internal/handler/shake_handler.go`，路由 `backend/internal/server/routes/shake.go` 与 `user.go` |
 | 双十一适配 | `backend/internal/handler/activity_campaigns.go`、`activity_campaign_worker.go` |
@@ -52,14 +52,24 @@
 
 发卡由后台任务每 5 分钟对全部用户执行一次（每类来源只汇总扫描一次 `usage_logs` / `payment_orders`，再在内存里按规则分配）；用户打开开箱页时会立即为他自己执行一次，所以刚购买或刚消耗后刷新页面就能看到新卡。管理员也可以在后台点“立即发卡”。所有发卡都用确定的 `source_ref` 加唯一约束去重。锁的设计：全量发卡持有活动级排他锁；用户发卡持有活动级共享锁加该用户的排他锁，所以不同用户打开页面互不阻塞，同一用户并发刷新也不会重复发卡；拿不到锁的那次直接跳过，由下一次补上。活动到期时的最后一次发卡会等待锁而不是跳过，保证截止前写入的消耗都被计算。单个用户、单条规则一次最多新增 200 个阈值单位，防止误配极小阈值时一次写入过多。
 
+## 每日免费开箱与自动入口
+
+可参考[圣诞活动后台配置单](./christmas-2026-setup.md)同时安排每日开箱和限时月卡。
+
+管理员可以在活动中单独勾选「活动期间自动显示开箱入口」和「每日免费开箱」。先保存草稿，再点「启用」。到开始时间开放，到截止时间停止。个人账号的常驻入口开关独立生效，若希望活动结束后入口消失，应关闭常驻入口。
+
+`daily_free` 可指定每天 1 至 100 次、低中高任一档，以及个人、企业或全部用户。企业账号只有在免费范围包含企业时才可参与，能用免费次数和抽中的「再来一次」卡。订单、消费、榜单和手动发卡仍限个人账号。仅做每日免费时，在启用前清空订单与消费发卡规则，并检查其他活动是否向本活动发卡。
+
+每天按北京时间零点重新计算剩余次数。系统按活动、用户和 `shake_draws.free_day` 统计已用次数，作废的抽奖仍占次数。免费机会不写入普通卡库存，也不累积到第二天。用户页的可开箱次数包含当日剩余免费次数。
+
 ## 抽奖
 
 抽奖、扣卡、发奖在同一个数据库事务里完成，结果要么完整记录，要么什么都没发生：
 
 1. 按用户加事务锁；同一 `requestId` 已有记录时直接返回原结果（活动或卡种不一致则拒绝），不会再扣卡。
-2. 活动必须处于进行中，用户必须是正常个人账号。
-3. 取一张该卡种的可用卡（`FOR UPDATE SKIP LOCKED`），按该卡种的权重用加密随机数选奖品。
-4. 写抽奖记录并消耗卡片。余额奖品直接加到 `users.balance`，并在 `redeem_codes` 写一条类型为 `shake_balance` 的余额记录（不计入充值统计和邀请返利）；“再来一次”发一张同卡种的新卡。
+2. 活动必须处于进行中，用户必须处于正常状态并满足参与条件。
+3. 同档位优先使用免费次数，其次取一张该卡种的可用卡（`FOR UPDATE SKIP LOCKED`）。免费请求携带 `freeDay`，日期过期或次数已用完时返回 `409 BOX_FREE_CHANGED`，不扣普通卡或次日次数。
+4. 按该卡种权重随机选奖品，记录抽奖并扣减对应次数或卡片。余额奖品直接加到 `users.balance`，并在 `redeem_codes` 写一条类型为 `shake_balance` 的余额记录（不计入充值统计和邀请返利）。「再来一次」发一张同卡种的新卡。
 5. 提交后刷新该用户的余额与鉴权缓存。
 
 余额奖品在用户页和后台的余额记录里显示为“余额奖励（摇摇乐）”，作废扣回显示为“奖励扣回（摇摇乐作废）”，并附带活动、奖品和抽奖编号。
@@ -84,14 +94,14 @@
 
 ## 接口
 
-用户（需登录，仅个人账号）：`GET /api/v1/activities/box/bootstrap`、`POST /api/v1/activities/box/draws`、`POST /api/v1/activities/box/draws/recover`。响应字段与原卡网网关一致，`connectionId` 固定为 `native`；`progress` 改为新的规则说明格式。
+登录后调用 `GET /api/v1/activities/box/entry` 获取服务器时间、活动入口的显示状态与下一时间窗口。`GET /api/v1/activities/box/bootstrap`、`POST /api/v1/activities/box/draws`、`POST /api/v1/activities/box/draws/recover` 会按账号和活动判断参与资格，并在适用时返回 `dailyFree`。`connectionId` 固定为 `native`。
 
 后台（`/api/v1/admin/shake`）：活动列表/创建/详情/保存/启用/结束/删除草稿/立即发卡、手动补发、查看用户卡片、抽奖记录与作废、消费榜任务的创建/暂停/重试/同步规则。保存配置、启用、结束、补发、作废，以及创建/暂停消费榜任务和同步规则都需要 TOTP 二次验证。所有管理操作写入 `shake_audit`。
 
 ## 上线步骤
 
 1. 停掉卡网摇摇乐：结束卡网上对这台 Sub 的进行中活动、暂停消费榜发奖任务、关闭双十一对卡网的发卡。否则两边会同时发卡和发奖。
-2. 部署本版本（迁移 `275_native_shake.sql` 自动执行）。`NATIVE_BOX_SERVICE_URL` / `NATIVE_BOX_CONNECTION_ID` 已不再使用，可以从环境里删除。
+2. 部署包含原生开箱和每日免费功能的版本，确认迁移 275 和 282 已执行。`NATIVE_BOX_SERVICE_URL` / `NATIVE_BOX_CONNECTION_ID` 已不再使用，可以从环境里删除。
 3. 在 `/admin/shake` 新建活动，配置规则和奖池，确认后启用。
 4. 如有双十一活动，把“目标摇摇卡活动 ID”改成新活动 ID 后重新保存。`activity_campaign_rewards.delivered_at` 已有值的任务（已在卡网发过卡）不会重新发放；尚未发放的任务会改为在 Sub 里发卡。
 5. 如需消费榜发卡，先在消费榜设置里配置结算周期并开启自动奖励，再在摇摇乐后台绑定。

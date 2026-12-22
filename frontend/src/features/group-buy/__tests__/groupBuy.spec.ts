@@ -164,6 +164,26 @@ describe('month card freeze controls', () => {
 })
 
 
+it('picks up scheduled products on an open catalog and hides them at the cutoff', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-23T23:59:59+08:00'))
+  vi.mocked(groupBuyAPI.products).mockResolvedValueOnce([]).mockResolvedValue([
+    { ...product, sale_starts_at: '2026-12-24T00:00:00+08:00', sale_ends_at: '2026-12-24T00:00:02+08:00' },
+  ])
+  const view = mount(ProductCatalog, { global: global() })
+  try {
+    await flushPromises()
+    expect(view.findAll('article')).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(view.findAll('article')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(view.findAll('article')).toHaveLength(0)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
 it('keeps the catalog filter available with no matching products and caps the tier strip at four cells', async () => {
   const detailed = { ...product, tiers: [{ members: 2, quota_usd: 950 }, ...product.tiers] }
   vi.mocked(groupBuyAPI.products).mockResolvedValue([detailed, { ...product, id: 2, group_id: 11, group_name: 'Second' },

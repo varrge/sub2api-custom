@@ -31,6 +31,8 @@ export interface ShakePrize {
 }
 
 export interface ShakeConfig {
+  auto_entry?: boolean
+  daily_free?: { quantity: number; card_tier: BoxCardTier; audience: 'personal' | 'enterprise' | 'all' }
   name: string
   starts_at: string
   ends_at: string

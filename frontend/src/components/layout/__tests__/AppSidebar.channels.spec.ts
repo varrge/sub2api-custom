@@ -29,6 +29,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({})
 }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/api/luckyBox', () => ({ getBoxEntry: vi.fn() }))
 vi.mock('@/composables/useBatchImageAccess', () => ({
   useBatchImageAccess: () => ({ canUseBatchImage: { value: false }, refreshBatchImageAccess: vi.fn() }),
   useImageGenerationAccess: () => ({ canUseImageGeneration: { value: false } })

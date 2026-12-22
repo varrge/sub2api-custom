@@ -1,5 +1,16 @@
 export default {
   groupBuy: {
+    saleDisabled: 'Unlisted',
+    saleScheduled: 'Scheduled',
+    saleOpen: 'On sale',
+    saleEnded: 'Ended',
+    saleFrom: 'Starts (Beijing)',
+    saleUntil: 'Ends (Beijing)',
+    saleWindowHint: 'Both times are optional. Solo purchases and new teams close at the end time. Existing cards remain valid.',
+    saleOffHint: 'Saved as unlisted. Enable sales to activate the schedule.',
+    blockLateJoin: 'Stop accepting team codes and join links when sales close',
+    noCoupons: 'Coupons are disabled for this product',
+    saleInvalidRange: 'Sales must end after the start time',
     giftCards: "Gift quota cards",
     giftLabel: "Gift quota card",
     giftNoReset: "One-time quota; does not reset",

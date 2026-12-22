@@ -28,19 +28,23 @@ type Tier struct {
 }
 
 type Product struct {
-	ID               int64   `json:"id"`
-	GroupID          int64   `json:"group_id"`
-	GroupName        string  `json:"group_name"`
-	Platform         string  `json:"platform"`
-	Name             string  `json:"name"`
-	Description      string  `json:"description"`
-	PriceCNY         float64 `json:"price_cny"`
-	BaseQuotaUSD     float64 `json:"base_quota_usd"`
-	Tiers            []Tier  `json:"tiers"`
-	MaxMembers       int     `json:"max_members"`
-	RecruitmentHours int     `json:"recruitment_hours"`
-	ForSale          bool    `json:"for_sale"`
-	SortOrder        int     `json:"sort_order"`
+	ID                 int64      `json:"id"`
+	GroupID            int64      `json:"group_id"`
+	GroupName          string     `json:"group_name"`
+	Platform           string     `json:"platform"`
+	Name               string     `json:"name"`
+	Description        string     `json:"description"`
+	PriceCNY           float64    `json:"price_cny"`
+	BaseQuotaUSD       float64    `json:"base_quota_usd"`
+	Tiers              []Tier     `json:"tiers"`
+	MaxMembers         int        `json:"max_members"`
+	RecruitmentHours   int        `json:"recruitment_hours"`
+	ForSale            bool       `json:"for_sale"`
+	SaleStartsAt       *time.Time `json:"sale_starts_at,omitempty"`
+	SaleEndsAt         *time.Time `json:"sale_ends_at,omitempty"`
+	BlockJoinAfterSale bool       `json:"block_join_after_sale"`
+	DisableCoupons     bool       `json:"disable_coupons"`
+	SortOrder          int        `json:"sort_order"`
 }
 
 type Team struct {

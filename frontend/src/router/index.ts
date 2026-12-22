@@ -978,7 +978,8 @@ function isBackendModePublicRouteAllowed(path: string, hasPendingAuthSession: bo
 }
 
 const enterprisePaths = ['/tutorial', '/usage', '/keys', '/monitor', '/purchase', '/orders', '/payment', '/profile', '/tickets', '/model-plaza', '/invitations']
-const enterprisePathAllowed = (path: string) => enterprisePaths.some((allowed) => path === allowed || path.startsWith(allowed + '/'))
+const enterprisePathAllowed = (path: string) => path === '/activities/box' ||
+  enterprisePaths.some((allowed) => path === allowed || path.startsWith(allowed + '/'))
 let watchingEnterpriseIdentity = false
 
 router.beforeEach(async (to, _from, next) => {

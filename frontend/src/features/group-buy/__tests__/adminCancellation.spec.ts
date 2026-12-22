@@ -14,7 +14,7 @@ vi.mock('vue-i18n', async () => ({ ...await vi.importActual<typeof import('vue-i
   const message = key.split('.').reduce((obj: any, part) => obj?.[part], zh) || key
   return String(message).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
 } }) }))
-vi.mock('@/api/groupBuy', () => ({ adminGroupBuyAPI: { products: vi.fn().mockResolvedValue([]), entitlementTeams: vi.fn(), entitlementTeamCards: vi.fn(), team: vi.fn(), cancelTeam: vi.fn(), freezePolicy: vi.fn().mockResolvedValue({ enabled: false }), setFreezePolicy: vi.fn().mockResolvedValue(undefined) }, groupBuyAPI: {} }))
+vi.mock('@/api/groupBuy', () => ({ adminGroupBuyAPI: { products: vi.fn().mockResolvedValue([]), saveProduct: vi.fn().mockResolvedValue(undefined), entitlementTeams: vi.fn(), entitlementTeamCards: vi.fn(), team: vi.fn(), cancelTeam: vi.fn(), freezePolicy: vi.fn().mockResolvedValue({ enabled: false }), setFreezePolicy: vi.fn().mockResolvedValue(undefined) }, groupBuyAPI: {} }))
 vi.mock('@/api/monthCardRules', () => ({ monthCardRulesAPI: { admin: vi.fn(), save: vi.fn(), publish: vi.fn(), get: vi.fn(), read: vi.fn() } }))
 const team = { id: 1, code: 'TEAM-TO-CANCEL', product_id: 1, product: { id: 1, name: '98月卡', max_members: 10 }, member_count: 2, current_quota_usd: 400, status: 'recruiting', closes_at: '2099-01-01T00:00:00Z' }
 const button = (view: ReturnType<typeof mount>, text: string) => view.findAll('button').find(b => b.text() === text)!
@@ -223,4 +223,28 @@ it('filters and pages all teams on the server and opens the selected team’s me
     view.unmount()
     vi.useRealTimers()
   }
+})
+
+it('saves a Beijing-time sales window and restrictions without altering the quota', async () => {
+  vi.mocked(adminGroupBuyAPI.products).mockResolvedValueOnce([{
+    ...team.product, group_id: 1, name: '圣诞雪橇卡', group_name: 'test', platform: 'openai', description: '',
+    price_cny: 88, base_quota_usd: 465.64, max_members: 3, tiers: [{ members: 3, quota_usd: 475.64 }], recruitment_hours: 72, for_sale: true, sort_order: 0
+  }])
+  const view = mount(AdminGroupBuyView, { global: { stubs: { RouterLink: true } } })
+  await flushPromises()
+  await view.get('tbody button').trigger('click')
+  await view.get('[data-testid="sale-start"]').setValue('2026-12-24T00:00')
+  await view.get('[data-testid="sale-end"]').setValue('2026-12-23T00:00')
+  await view.get('#group-buy-product-form').trigger('submit')
+  expect(adminGroupBuyAPI.saveProduct).not.toHaveBeenCalled()
+  await view.get('[data-testid="sale-end"]').setValue('2026-12-27T00:00')
+  await view.get('[data-testid="block-join"]').setValue(true)
+  await view.get('[data-testid="disable-coupons"]').setValue(true)
+  await view.get('#group-buy-product-form').trigger('submit')
+  await flushPromises()
+  expect(adminGroupBuyAPI.saveProduct).toHaveBeenCalledWith(expect.objectContaining({
+    sale_starts_at: '2026-12-24T00:00:00+08:00', sale_ends_at: '2026-12-27T00:00:00+08:00',
+    disable_coupons: true, block_join_after_sale: true, base_quota_usd: 465.64
+  }))
+  view.unmount()
 })

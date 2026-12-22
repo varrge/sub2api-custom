@@ -60,11 +60,19 @@
               {{ t('luckyBox.deadline', { time: formatDateTime(campaign.endAt) }) }}
             </p>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-              {{ t('luckyBox.myCards') }}:
+              {{ t(dailyFree ? 'luckyBox.totalAvailable' : 'luckyBox.myCards') }}:
               <span class="font-semibold text-amber-600 dark:text-amber-400">{{ availableCards }}</span>
             </p>
           </div>
         </header>
+
+        <section v-if="dailyFree" data-testid="box-daily" class="flex items-center justify-between gap-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100">
+          <div>
+            <p class="text-sm font-semibold">{{ t('luckyBox.dailyFree', { tier: tierName(dailyFree.cardTier) }) }}</p>
+            <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ t('luckyBox.dailyHint') }}</p>
+          </div>
+          <strong class="shrink-0 tabular-nums" aria-live="polite">{{ dailyFree.remaining }} / {{ dailyFree.quantity }}</strong>
+        </section>
 
         <BoxReel
           :key="userId"
@@ -115,7 +123,7 @@
               ></path>
             </svg>
             <Icon v-else name="cube" size="md" class="mr-2" />
-            {{ drawPending ? t('luckyBox.opening') : t('luckyBox.open') }}
+            {{ drawPending ? t('luckyBox.opening') : t(usingFree ? 'luckyBox.openFree' : 'luckyBox.open') }}
           </button>
           <p v-if="selectedTierCount <= 0" class="mt-2 text-xs text-gray-500 dark:text-dark-400">
             {{ t('luckyBox.noCards') }}
@@ -364,6 +372,8 @@ const ruleText = (rule: BoxProgressEntry) => {
 const draws = ref<BoxDraw[]>([])
 
 const selectedTier = ref<BoxCardTier>('low')
+const dailyFree = computed(() => bootstrap.value?.dailyFree)
+const usingFree = computed(() => dailyFree.value?.cardTier === selectedTier.value && dailyFree.value.remaining > 0)
 const reel = ref<InstanceType<typeof BoxReel>>()
 
 const TIER_ICONS: Record<BoxCardTier, 'sparkles' | 'fire' | 'trophy'> = {
@@ -397,6 +407,8 @@ const tierButtonClass = (tier: BoxCardTier) =>
 // Campaign phase, driven by a ticking clock so an active page flips to
 // upcoming/ended at the exact boundary.
 const now = ref(Date.now())
+let serverOffset = 0
+const serverNow = () => Date.now() + serverOffset
 const campaignPhase = computed<'upcoming' | 'active' | 'ended'>(() => {
   const c = campaign.value
   if (!c) return 'ended'
@@ -432,12 +444,12 @@ let clockTimer: ReturnType<typeof setInterval> | null = null
 // new draw. Scoped by authenticated user id; never resumed for another user.
 const pendingStorageKey = (uid: string) => `sub2api_lucky_box_pending_draw:${uid}`
 
-interface StoredPendingDraw {
+interface StoredPendingDraw extends BoxDrawRequest {
   userId: string
-  campaignId: string
-  requestId: string
-  cardTier: BoxCardTier
 }
+
+const pendingPayload = ({ requestId, campaignId, cardTier, freeDay }: StoredPendingDraw): BoxDrawRequest =>
+  ({ requestId, campaignId, cardTier, ...(freeDay ? { freeDay } : {}) })
 
 const readStoredPending = (uid: string): StoredPendingDraw | null => {
   try {
@@ -462,9 +474,9 @@ const writeStoredPending = (entry: StoredPendingDraw): boolean => {
   }
 }
 
-const clearStoredPending = (uid: string) => {
+const clearStoredPending = (uid: string, requestId: string) => {
   try {
-    localStorage.removeItem(pendingStorageKey(uid))
+    if (readStoredPending(uid)?.requestId === requestId) localStorage.removeItem(pendingStorageKey(uid))
   } catch {
     // Ignore storage errors.
   }
@@ -519,7 +531,8 @@ const upsertDraw = (draw: BoxDraw) => {
   }
 }
 
-const applyDrawResponse = (response: { draw: BoxDraw; availableCards: number; availableCardsByTier: Record<BoxCardTier, number> }) => {
+const applyDrawResponse = (response: BoxDrawResponse) => {
+  if (bootstrap.value) bootstrap.value.dailyFree = response.dailyFree
   availableCards.value = response.availableCards
   availableCardsByTier.value = response.availableCardsByTier
   upsertDraw(response.draw)
@@ -543,15 +556,15 @@ const recoverPendingDraw = () => {
   if (recorded) {
     if (['delivered', 'voided'].includes(recorded.status)) {
       pendingRequest.value = null
-      clearStoredPending(uid)
+      clearStoredPending(uid, stored.requestId)
     } else {
-      pendingRequest.value = { requestId: stored.requestId, cardTier: stored.cardTier, campaignId: stored.campaignId }
+      pendingRequest.value = pendingPayload(stored)
     }
     lastDraw.value = recorded
     drawFailedMessage.value = ''
     return
   }
-  pendingRequest.value = { requestId: stored.requestId, cardTier: stored.cardTier, campaignId: stored.campaignId }
+  pendingRequest.value = pendingPayload(stored)
   drawFailedMessage.value = ''
 }
 
@@ -566,12 +579,15 @@ const fetchBootstrap = async () => {
   try {
     const data = await getBoxBootstrap(signal)
     if (signal.aborted || userId.value !== uid) return
+    const serverTime = Date.parse(data.serverTime ?? '')
+    serverOffset = Number.isFinite(serverTime) ? serverTime - Date.now() : 0
+    now.value = serverNow()
     bootstrap.value = data
     availableCards.value = data.availableCards
     availableCardsByTier.value =
       data.availableCardsByTier ?? { low: data.availableCards, medium: 0, high: 0 }
     draws.value = data.draws
-    selectedTier.value = pickDefaultTier(availableCardsByTier.value)
+    selectedTier.value = data.dailyFree?.remaining ? data.dailyFree.cardTier : pickDefaultTier(availableCardsByTier.value)
     recoverPendingDraw()
   } catch (error) {
     if (signal.aborted) return
@@ -595,7 +611,7 @@ const validDrawResponse = (value: BoxDrawResponse, payload: BoxDrawRequest, uid:
 }
 
 const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
-  now.value = Date.now()
+  now.value = serverNow()
   const uid = userId.value
   if (!uid || drawPending.value || (!recovery && (!isCampaignActive.value || payload.campaignId !== campaign.value?.id))) return
   drawController?.abort()
@@ -618,12 +634,12 @@ const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
           if (recovered.resolution !== 'closed_without_draw' || recovered.userId !== uid ||
             recovered.requestId !== payload.requestId || recovered.campaignId !== payload.campaignId ||
             recovered.cardTier !== payload.cardTier) throw new Error(t('luckyBox.invalidDraw'))
-          clearStoredPending(uid)
+          clearStoredPending(uid, payload.requestId)
           pendingRequest.value = null
           drawNotice.value = t('luckyBox.closedWithoutDraw')
           return
         }
-        now.value = Date.now()
+        now.value = serverNow()
         if (!isCampaignActive.value || campaign.value?.id !== payload.campaignId) throw new Error(t('luckyBox.noRecordedDraw'))
         response = await createBoxDraw(payload, signal)
       }
@@ -633,7 +649,7 @@ const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
     // Keep recovery durable until the fixed reward reaches a terminal state.
     if (['delivered', 'voided'].includes(response.draw.status)) {
       pendingRequest.value = null
-      clearStoredPending(uid)
+      clearStoredPending(uid, payload.requestId)
     } else pendingRequest.value = payload
     if (!recovery && response.draw.status !== 'voided' && reel.value) {
       opening.value = true
@@ -646,6 +662,14 @@ const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
     showResultPopup.value = !recovery && response.draw.status !== 'voided'
   } catch (error) {
     if (signal.aborted || userId.value !== uid) return
+    if ((error as { reason?: string })?.reason === 'BOX_FREE_CHANGED') {
+      clearStoredPending(uid, payload.requestId)
+      pendingRequest.value = null
+      drawNotice.value = t('luckyBox.freeChanged')
+      drawPending.value = false
+      await fetchBootstrap()
+      return
+    }
     // Outcome unknown: keep the same requestId (in memory and in storage) and
     // only offer an idempotent retry — never a new draw.
     pendingRequest.value = payload
@@ -659,7 +683,7 @@ const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
 }
 
 const startDraw = () => {
-  now.value = Date.now()
+  now.value = serverNow()
   if (pendingRequest.value || drawPending.value) return
   if (selectedTierCount.value <= 0 || !isCampaignActive.value) return
   const uid = userId.value
@@ -667,10 +691,13 @@ const startDraw = () => {
   if (!uid || !campaignId) return
   const prior = readStoredPending(uid)
   if (prior) {
-    pendingRequest.value = { requestId: prior.requestId, cardTier: prior.cardTier, campaignId: prior.campaignId }
+    pendingRequest.value = pendingPayload(prior)
     return
   }
-  const payload = { requestId: `box-${crypto.randomUUID()}`, cardTier: selectedTier.value, campaignId }
+  const payload = {
+    requestId: `box-${crypto.randomUUID()}`, cardTier: selectedTier.value, campaignId,
+    ...(usingFree.value ? { freeDay: dailyFree.value?.day } : {}),
+  }
   if (!writeStoredPending({ userId: uid, ...payload })) {
     drawFailedMessage.value = t('luckyBox.storageUnavailable')
     return
@@ -718,7 +745,12 @@ watch(userId, (next, previous) => {
 onMounted(() => {
   void fetchBootstrap()
   clockTimer = setInterval(() => {
-    now.value = Date.now()
+    now.value = serverNow()
+    const c = campaign.value
+    if (!c || loading.value || drawPending.value || loadError.value || now.value >= Date.parse(c.endAt)) return
+    const reachedStart = campaignPhase.value === 'upcoming' && now.value >= Date.parse(c.startAt)
+    const resetDue = dailyFree.value && now.value >= Date.parse(dailyFree.value.resetsAt)
+    if (reachedStart || resetDue) void fetchBootstrap()
   }, 1000)
 })
 

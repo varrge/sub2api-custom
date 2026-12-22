@@ -158,6 +158,52 @@ describe('BoxView', () => {
     vi.restoreAllMocks()
   })
 
+  it('selects the daily tier and preserves the free date when retrying after a network failure', async () => {
+    bootstrapMock.mockResolvedValue(bootstrapFixture({ dailyFree: { day: '2026-10-10', quantity: 1, remaining: 1, cardTier: 'low', resetsAt: '2026-10-11T00:00:00+08:00' } }))
+    drawMock.mockRejectedValue(new Error('offline'))
+    const view = await mountView()
+    expect(view.get('[data-testid="box-tier-low"]').attributes('aria-pressed')).toBe('true')
+    expect(view.get('[data-testid="box-daily"]').text()).toContain('1')
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await flushPromises()
+    expect(drawMock.mock.calls[0][0]).toMatchObject({ cardTier: 'low', freeDay: '2026-10-10' })
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toMatchObject({ freeDay: '2026-10-10' })
+    wrapper?.unmount()
+    const reloaded = await mountView()
+    await reloaded.get('[data-testid="box-retry-draw"]').trigger('click')
+    await flushPromises()
+    expect(drawMock.mock.calls[1][0]).toEqual(drawMock.mock.calls[0][0])
+  })
+
+  it('refreshes stale free attempts without offering to retry as a normal draw', async () => {
+    const daily = { day: '2026-10-10', quantity: 1, remaining: 1, cardTier: 'low' as const, resetsAt: '2026-10-11T00:00:00+08:00' }
+    bootstrapMock.mockResolvedValueOnce(bootstrapFixture({ dailyFree: daily }))
+      .mockResolvedValue(bootstrapFixture({ dailyFree: { ...daily, remaining: 0 } }))
+    drawMock.mockRejectedValue({ reason: 'BOX_FREE_CHANGED' })
+    const view = await mountView()
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await flushPromises()
+    expect(drawMock).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(view.find('[data-testid="box-retry-draw"]').exists()).toBe(false)
+    expect(view.get('[data-testid="box-daily"]').text()).toContain('0 / 1')
+  })
+
+  it('picks up a scheduled campaign and the next free day using server time', async () => {
+    const daily = { day: '2026-10-10', quantity: 1, remaining: 0, cardTier: 'low' as const, resetsAt: '2026-10-11T00:00:00+08:00' }
+    const campaign = { ...CAMPAIGN, startAt: '2026-10-10T23:59:59+08:00' }
+    bootstrapMock.mockResolvedValueOnce(bootstrapFixture({ serverTime: '2026-10-10T23:59:58+08:00', campaign: { ...campaign, status: 'scheduled' } }))
+      .mockResolvedValueOnce(bootstrapFixture({ serverTime: campaign.startAt, campaign, dailyFree: daily }))
+      .mockResolvedValue(bootstrapFixture({ serverTime: daily.resetsAt, campaign, dailyFree: { ...daily, day: '2026-10-11', resetsAt: '2026-10-12T00:00:00+08:00', remaining: 1 } }))
+    const view = await mountView()
+    expect(view.find('[data-testid="box-open"]').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(view.get('[data-testid="box-daily"]').text()).toContain('0 / 1')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(view.get('[data-testid="box-daily"]').text()).toContain('1 / 1')
+    expect(view.get('[data-testid="box-open"]').text()).toContain('免费')
+  })
+
   it('renders tier counts and selects the highest tier with cards by default', async () => {
     bootstrapMock.mockResolvedValue(bootstrapFixture())
     const view = await mountView()

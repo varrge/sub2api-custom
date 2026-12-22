@@ -67,4 +67,20 @@ describe('ShakeCampaignEditor', () => {
     expect(rule.find('[aria-label="shakeAdmin.thresholdCny"]').exists()).toBe(true)
   })
 
+  it('schedules an all-account free spin without order or usage rewards', async () => {
+    const view = mountEditor()
+    await view.get('[data-testid="shake-auto-entry"]').setValue(true)
+    await view.get('[data-testid="shake-free"]').setValue(true)
+    await view.get('[data-testid="shake-audience"]').setValue('all')
+    await view.get('[data-testid="shake-free-tier"]').setValue('medium')
+    const clear = view.findAll('button').find(b => b.text().includes('shakeAdmin.removePaidRules'))
+    await clear!.trigger('click')
+    await view.get('form').trigger('submit')
+    expect(view.emitted('save')![0][0]).toMatchObject({
+      auto_entry: true, daily_free: { quantity: 1, card_tier: 'medium', audience: 'all' }, rules: []
+    })
+    await view.get('[data-testid="shake-free"]').setValue(false)
+    await view.get('form').trigger('submit')
+    expect(view.emitted('save')![1][0]).not.toHaveProperty('daily_free')
+  })
 })

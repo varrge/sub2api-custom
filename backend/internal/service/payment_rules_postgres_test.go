@@ -43,7 +43,7 @@ func TestMonthCardOrderConsentCommitsWithOrder(t *testing.T) {
 	client := dbent.NewClient(dbent.Driver(entsql.OpenDB(dialect.Postgres, db)))
 	t.Cleanup(func() { _ = client.Close(); _, _ = admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`); _ = admin.Close() })
 	require.NoError(t, client.Schema.Create(ctx))
-	for _, migration := range []string{"238_month_card_core.sql", "247_month_card_purchase_rules.sql"} {
+	for _, migration := range []string{"238_month_card_core.sql", "247_month_card_purchase_rules.sql", "281_month_card_sale_window.sql"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", migration))
 		require.NoError(t, err)
 		_, err = db.Exec(string(b))

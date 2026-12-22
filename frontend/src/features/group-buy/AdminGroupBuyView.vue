@@ -100,9 +100,11 @@
                 <td>{{ cny(product.price_cny) }}</td>
                 <td>{{ usd(product.base_quota_usd) }}</td>
                 <td>
-                  <span class="gb-pill" :class="product.for_sale ? 'gb-pill-teal' : 'gb-pill-gray'">
-                    {{ product.for_sale ? t('common.yes') : t('common.no') }}
+                  <span class="gb-pill" :class="productSaleState(product, now) === 'saleOpen' ? 'gb-pill-teal' : 'gb-pill-gray'">
+                    {{ t(`groupBuy.${productSaleState(product, now)}`) }}
                   </span>
+                  <p v-if="product.sale_starts_at" class="mt-1 text-xs">{{ t('groupBuy.saleFrom') }} {{ formatBeijingDateTimeToMinute(product.sale_starts_at) }}</p>
+                  <p v-if="product.sale_ends_at" class="text-xs">{{ t('groupBuy.saleUntil') }} {{ formatBeijingDateTimeToMinute(product.sale_ends_at) }}</p>
                 </td>
                 <td>
                   <button
@@ -257,10 +259,29 @@
             </button>
           </div>
           <QuotaLadder v-if="validQuotaPreview" :product="draft" />
-          <label class="flex gap-2 text-sm">
-            <input v-model="draft.for_sale" type="checkbox" />
-            {{ t('groupBuy.forSale') }}
-          </label>
+          <fieldset class="gb-strip space-y-3 p-3 text-sm">
+            <label class="flex items-center gap-2 font-medium">
+              <input v-model="draft.for_sale" type="checkbox" />
+              {{ t('groupBuy.forSale') }}
+            </label>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="min-w-0">{{ t('groupBuy.saleFrom') }}
+                <input v-model="saleStart" data-testid="sale-start" class="input mt-1 w-full" type="datetime-local" step="1" />
+              </label>
+              <label class="min-w-0">{{ t('groupBuy.saleUntil') }}
+                <input v-model="saleEnd" data-testid="sale-end" class="input mt-1 w-full" type="datetime-local" step="1" />
+              </label>
+            </div>
+            <p class="text-xs leading-5 text-gray-500 dark:text-dark-400">{{ t(draft.for_sale ? 'groupBuy.saleWindowHint' : 'groupBuy.saleOffHint') }}</p>
+            <label class="flex items-center gap-2">
+              <input v-model="draft.block_join_after_sale" data-testid="block-join" type="checkbox" />
+              {{ t('groupBuy.blockLateJoin') }}
+            </label>
+            <label class="flex items-center gap-2">
+              <input v-model="draft.disable_coupons" data-testid="disable-coupons" type="checkbox" />
+              {{ t('groupBuy.noCoupons') }}
+            </label>
+          </fieldset>
           <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">
             {{ t('groupBuy.rules') }} {{ t('groupBuy.productHint') }}
           </p>
@@ -308,9 +329,9 @@ import adminAPI from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import type { GroupBuyProduct } from '@/types/groupBuy'
 import type { AdminGroup } from '@/types'
-import { cny, usd } from './model'
+import { cny, productSaleState, usd } from './model'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import { beijingDateTimeLocalToRfc3339, toBeijingDateTimeLocal } from '@/utils/beijingDateTime'
+import { beijingDateTimeLocalToRfc3339, toBeijingDateTimeLocal, formatBeijingDateTimeToMinute } from '@/utils/beijingDateTime'
 import './glass.css'
 const { t } = useI18n()
 const app = useAppStore()
@@ -419,7 +440,11 @@ async function saveFreezePolicy() {
     policyError.value = extractApiErrorMessage(err, t('groupBuy.freezePolicyFailed'))
   } finally { freezePolicySaving.value = false }
 }
+const saleStart = ref('')
+const saleEnd = ref('')
 function editProduct(product?: GroupBuyProduct) {
+  saleStart.value = toBeijingDateTimeLocal(product?.sale_starts_at)
+  saleEnd.value = toBeijingDateTimeLocal(product?.sale_ends_at)
   formError.value = ''
   draft.value = product
     ? { ...product, tiers: product.tiers.map((tier) => ({ ...tier })) }
@@ -436,12 +461,20 @@ function editProduct(product?: GroupBuyProduct) {
         max_members: 10,
         recruitment_hours: 48,
         for_sale: false,
+        block_join_after_sale: false,
+        disable_coupons: false,
         sort_order: 0
       }
 }
 async function saveProduct() {
   if (!draft.value || saving.value) return
-  const product = draft.value
+  const starts = beijingDateTimeLocalToRfc3339(saleStart.value)
+  const ends = beijingDateTimeLocalToRfc3339(saleEnd.value)
+  if ((saleStart.value && !starts) || (saleEnd.value && !ends) || (starts && ends && Date.parse(ends) <= Date.parse(starts))) {
+    formError.value = t('groupBuy.saleInvalidRange')
+    return
+  }
+  const product = { ...draft.value, sale_starts_at: starts, sale_ends_at: ends }
   let members = 1
   let quota = product.base_quota_usd
   const validTiers = product.tiers.every((tier) => {

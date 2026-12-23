@@ -57,6 +57,10 @@ export default {
     more: '更多',
     close: '关闭',
     toggleMenu: '切换菜单',
+    holidayEffects: {
+      enable: '开启节日动效',
+      disable: '关闭节日动效'
+    },
     userMenu: '用户菜单',
     pageNotFound: '页面不存在',
     enabled: '已启用',

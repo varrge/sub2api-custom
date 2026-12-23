@@ -199,6 +199,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyDocURL,
 		SettingKeyHomeContent,
 		SettingKeyCompactHomeEnabled,
+		SettingKeyHolidayTheme,
 		SettingKeyHideCcsImportButton,
 		SettingKeyCcsCodexDefaultModel,
 		SettingKeyCcsGrokDefaultModel,
@@ -354,6 +355,7 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		DocURL:                              settings[SettingKeyDocURL],
 		HomeContent:                         settings[SettingKeyHomeContent],
 		CompactHomeEnabled:                  settings[SettingKeyCompactHomeEnabled] == "true",
+		HolidayTheme:                        NormalizeHolidayTheme(settings[SettingKeyHolidayTheme]),
 		HideCcsImportButton:                 settings[SettingKeyHideCcsImportButton] == "true",
 		CcsCodexDefaultModel:                settings[SettingKeyCcsCodexDefaultModel],
 		CcsGrokDefaultModel:                 settings[SettingKeyCcsGrokDefaultModel],
@@ -624,6 +626,7 @@ type PublicSettingsInjectionPayload struct {
 	DocURL                              string                   `json:"doc_url"`
 	HomeContent                         string                   `json:"home_content"`
 	CompactHomeEnabled                  bool                     `json:"compact_home_enabled"`
+	HolidayTheme                        string                   `json:"holiday_theme"`
 	HideCcsImportButton                 bool                     `json:"hide_ccs_import_button"`
 	CcsCodexDefaultModel                string                   `json:"ccs_codex_default_model"`
 	CcsGrokDefaultModel                 string                   `json:"ccs_grok_default_model"`
@@ -730,6 +733,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		DocURL:                              settings.DocURL,
 		HomeContent:                         settings.HomeContent,
 		CompactHomeEnabled:                  settings.CompactHomeEnabled,
+		HolidayTheme:                        settings.HolidayTheme,
 		HideCcsImportButton:                 settings.HideCcsImportButton,
 		CcsCodexDefaultModel:                settings.CcsCodexDefaultModel,
 		CcsGrokDefaultModel:                 settings.CcsGrokDefaultModel,

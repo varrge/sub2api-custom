@@ -39,6 +39,8 @@ const {
   adminSettingsFetch,
   showError,
   showSuccess,
+  setHolidayThemePreview,
+  clearHolidayThemePreview,
 } = vi.hoisted(() => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
@@ -80,6 +82,8 @@ const {
   adminSettingsFetch: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  setHolidayThemePreview: vi.fn(),
+  clearHolidayThemePreview: vi.fn(),
 }));
 
 const localeRef = vi.hoisted(() => ({ value: "zh-CN" }));
@@ -147,6 +151,10 @@ vi.mock("@/stores", () => ({
     showWarning: vi.fn(),
     showInfo: vi.fn(),
     fetchPublicSettings,
+    holidayTheme: "default",
+    holidayThemePreview: null,
+    setHolidayThemePreview,
+    clearHolidayThemePreview,
   }),
 }));
 
@@ -903,6 +911,31 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ compact_home_enabled: true }),
     );
+  });
+
+  it("selects, previews, and submits the holiday theme mode", async () => {
+    setHolidayThemePreview.mockClear();
+    clearHolidayThemePreview.mockClear();
+    const wrapper = mountView();
+    await flushPromises();
+
+    const christmasOption = wrapper.get('[data-testid="holiday-theme-option-christmas"]');
+    await christmasOption.trigger("click");
+    expect(christmasOption.attributes("aria-checked")).toBe("true");
+    expect(setHolidayThemePreview).toHaveBeenCalledWith("christmas");
+
+    const newYearOption = wrapper.get('[data-testid="holiday-theme-option-new_year"]');
+    await newYearOption.trigger("click");
+    expect(newYearOption.attributes("aria-checked")).toBe("true");
+    expect(setHolidayThemePreview).toHaveBeenCalledWith("new_year");
+
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ holiday_theme: "new_year" }),
+    );
+    expect(clearHolidayThemePreview).toHaveBeenCalled();
   });
 
   it("loads, saves and clears CCS model defaults independently", async () => {

@@ -3,6 +3,9 @@
     <div class="auth-sky" aria-hidden="true">
       <div class="auth-grid-mask"></div>
     </div>
+    <div class="fixed right-4 top-4 z-30">
+      <HolidayEffectsToggle variant="auth" />
+    </div>
 
     <div class="auth-scene">
       <section class="auth-story" aria-labelledby="auth-story-title">
@@ -19,7 +22,10 @@
       <section class="auth-panel" :aria-label="siteName">
         <div class="auth-content">
           <div class="auth-brand">
-            <img :src="siteLogo || '/logo.svg'" :alt="siteName" width="44" height="44" />
+            <span class="holiday-brand-wrap">
+              <HolidayLogoAccent size="md" />
+              <img :src="siteLogo || '/logo.svg'" :alt="siteName" width="44" height="44" />
+            </span>
           </div>
           <slot />
           <div v-if="$slots.footer" class="auth-footer"><slot name="footer" /></div>
@@ -33,6 +39,8 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import HolidayLogoAccent from '@/components/common/HolidayLogoAccent.vue'
+import HolidayEffectsToggle from '@/components/common/HolidayEffectsToggle.vue'
 
 defineProps<{ siteName: string; siteLogo: string; siteSubtitle?: string }>()
 const { t } = useI18n()

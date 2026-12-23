@@ -256,6 +256,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		DocURL:                                                 settings.DocURL,
 		HomeContent:                                            settings.HomeContent,
 		CompactHomeEnabled:                                     settings.CompactHomeEnabled,
+		HolidayTheme:                                           settings.HolidayTheme,
 		HideCcsImportButton:                                    settings.HideCcsImportButton,
 		CcsCodexDefaultModel:                                   settings.CcsCodexDefaultModel,
 		CcsGrokDefaultModel:                                    settings.CcsGrokDefaultModel,

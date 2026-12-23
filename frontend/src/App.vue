@@ -6,6 +6,7 @@ import NavigationProgress from '@/components/common/NavigationProgress.vue'
 import AdminComplianceDialog from '@/components/admin/AdminComplianceDialog.vue'
 import { resolveRouteDocumentTitle } from '@/router/title'
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
+import HolidayEffects from '@/components/common/HolidayEffects.vue'
 import PrivilegeWelcome from '@/components/common/PrivilegeWelcome.vue'
 import { usePrivilegeWelcome } from '@/composables/usePrivilegeWelcome'
 import { userPrivilegeTitleKey } from '@/composables/useUserPrivilegeTitle'
@@ -220,6 +221,7 @@ onMounted(async () => {
 
 <template>
   <NavigationProgress />
+  <HolidayEffects />
   <RouterView />
   <PrivilegeWelcome v-if="welcomeMessage" :message="welcomeMessage" :effect="welcomeEffect" :phase="welcomePhase" @close="dismissWelcome" />
   <Toast />

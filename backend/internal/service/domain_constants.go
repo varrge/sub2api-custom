@@ -395,6 +395,7 @@ const (
 	SettingKeyDocURL                      = "doc_url"                // 文档链接
 	SettingKeyHomeContent                 = "home_content"           // 首页内容（支持 Markdown/HTML，或 URL 作为 iframe src）
 	SettingKeyCompactHomeEnabled          = "compact_home_enabled"   // 是否启用内置简洁首页
+	SettingKeyHolidayTheme                = "holiday_theme"          // 网站节日主题模式（default / christmas / new_year）
 	SettingKeyHideCcsImportButton         = "hide_ccs_import_button" // 是否隐藏 API Keys 页面的导入 CCS 按钮
 	SettingKeyCcsCodexDefaultModel        = "ccs_codex_default_model"
 	SettingKeyCcsGrokDefaultModel         = "ccs_grok_default_model"

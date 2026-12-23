@@ -57,6 +57,10 @@ export default {
     more: 'More',
     close: 'Close',
     toggleMenu: 'Toggle menu',
+    holidayEffects: {
+      enable: 'Enable festive effects',
+      disable: 'Mute festive effects'
+    },
     userMenu: 'User menu',
     pageNotFound: 'Page not found',
     enabled: 'Enabled',

@@ -2,9 +2,13 @@
   <div class="landing" :class="{ 'is-dark': isDark }" data-testid="marketing-home">
     <a href="#home-main" class="skip-link">{{ t('home.marketing.skip') }}</a>
     <header class="landing-header">
+      <HolidayHeaderAccent />
       <nav class="page-width nav-inner" :aria-label="t('home.marketing.navigation')">
         <a href="#home-main" class="brand">
-          <img :src="siteLogo || '/logo.svg'" alt="" width="28" height="28" />
+          <span class="holiday-brand-wrap">
+            <HolidayLogoAccent size="sm" />
+            <img :src="siteLogo || '/logo.svg'" alt="" width="28" height="28" />
+          </span>
           <span>{{ siteName }}</span>
         </a>
         <div class="nav-links">
@@ -15,6 +19,7 @@
         </div>
         <div class="nav-actions">
           <LocaleSwitcher />
+          <HolidayEffectsToggle variant="landing" />
           <button type="button" class="theme-button" :aria-label="isDark ? t('home.switchToLight') : t('home.switchToDark')" @click="$emit('toggleTheme')">
             <Icon :name="isDark ? 'sun' : 'moon'" size="sm" />
           </button>
@@ -91,6 +96,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import HolidayHeaderAccent from '@/components/common/HolidayHeaderAccent.vue'
+import HolidayLogoAccent from '@/components/common/HolidayLogoAccent.vue'
+import HolidayEffectsToggle from '@/components/common/HolidayEffectsToggle.vue'
 import Icon from '@/components/icons/Icon.vue'
 import HomeShowcase from './HomeShowcase.vue'
 

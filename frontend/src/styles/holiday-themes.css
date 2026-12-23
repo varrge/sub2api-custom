@@ -1,0 +1,733 @@
+/* ==========================================================================
+   Holiday UI Themes · 节日主题样式系统
+   - christmas: 圣诞模式（北欧松针绿 × 浆果红 × 暖炉鎏金 / 雪霜微光）
+   - new_year:  元旦模式（朱砂庆红 × 香槟鎏金 × 跨年星辉 / 瑞光映雪）
+   双模式均完整适配日间与暗色主题，并尊重 prefers-reduced-motion 与用户关闭动效偏好。
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. 圣诞模式 (Christmas) · 全局设计令牌
+   -------------------------------------------------------------------------- */
+:root[data-holiday-theme='christmas'] {
+  --accent-focus: #b4232c;
+  --accent-focus-soft: rgba(180, 35, 44, 0.09);
+  --accent-focus-border: rgba(180, 35, 44, 0.24);
+  --gold: #c6923a;
+  --gold-fg: #9c1f28;
+  --surface-page: #f5f1ea;
+  --surface-canvas: #fffdf9;
+  --surface-card: #ffffff;
+  --surface-card-hover: #fffaf3;
+  --surface-inset: #f6f2eb;
+  --surface-header: rgba(255, 252, 246, 0.86);
+  --surface-border: rgba(26, 77, 56, 0.11);
+  --surface-border-strong: rgba(180, 35, 44, 0.22);
+  --surface-shadow:
+    0 1px 2px rgba(24, 52, 39, 0.04),
+    0 8px 24px rgba(132, 36, 42, 0.045);
+  --canvas-shadow:
+    0 0 0 1px rgba(26, 77, 56, 0.085),
+    0 16px 40px rgba(24, 52, 39, 0.07);
+  --surface-highlight: rgba(255, 250, 240, 0.94);
+  --action-primary-bg: #a9202a;
+  --action-primary-hover: #be2631;
+  --action-primary-fg: #fffdf9;
+  --primary-text-400: 201 66 74;
+  --primary-text-500: 180 35 44;
+  --primary-text-600: 156 28 38;
+  --primary-text-700: 128 22 31;
+  --bgline: rgba(24, 79, 58, 0.036);
+  --bgline-gold: rgba(198, 146, 58, 0.22);
+
+  /* Festive custom tokens */
+  --holiday-primary-gradient: linear-gradient(135deg, #c12834 0%, #961b24 100%);
+  --holiday-primary-gradient-hover: linear-gradient(135deg, #d12f3b 0%, #a81f29 100%);
+  --holiday-primary-shadow:
+    inset 0 1px 0 rgba(255, 238, 206, 0.3),
+    0 2px 6px rgba(150, 27, 36, 0.24),
+    0 8px 20px rgba(150, 27, 36, 0.12);
+  --holiday-primary-shadow-hover:
+    inset 0 1px 0 rgba(255, 242, 214, 0.4),
+    0 4px 12px rgba(150, 27, 36, 0.3),
+    0 10px 24px rgba(198, 146, 58, 0.16);
+  --holiday-ribbon: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(22, 101, 68, 0.55) 18%,
+    rgba(202, 148, 52, 0.85) 50%,
+    rgba(184, 34, 46, 0.72) 82%,
+    transparent 100%
+  );
+  --holiday-nav-bar: linear-gradient(180deg, #c82b36 0%, #c6923a 100%);
+  --holiday-badge-bg: rgba(180, 35, 44, 0.09);
+  --holiday-badge-fg: #9c1f28;
+  --holiday-badge-border: rgba(198, 146, 58, 0.34);
+  --holiday-card-top-sheen: rgba(214, 168, 86, 0.22);
+  --holiday-logo-ring: rgba(198, 146, 58, 0.44);
+  --holiday-selection-bg: rgba(180, 35, 44, 0.16);
+  --holiday-selection-fg: #7f161f;
+}
+
+:root.dark[data-holiday-theme='christmas'] {
+  --accent-focus: #f0b865;
+  --accent-focus-soft: rgba(240, 184, 101, 0.14);
+  --accent-focus-border: rgba(240, 184, 101, 0.3);
+  --gold: #f0b865;
+  --gold-fg: #f5c678;
+  --surface-page: #08110e;
+  --surface-canvas: #0d1814;
+  --surface-card: #12211c;
+  --surface-card-hover: #172923;
+  --surface-inset: #0a1410;
+  --surface-header: rgba(13, 24, 20, 0.84);
+  --surface-border: rgba(235, 198, 128, 0.13);
+  --surface-border-strong: rgba(240, 184, 101, 0.28);
+  --surface-shadow: 0 4px 22px rgba(0, 0, 0, 0.3);
+  --canvas-shadow:
+    0 0 0 1px rgba(240, 184, 101, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.58);
+  --surface-highlight: rgba(245, 212, 148, 0.09);
+  --action-primary-bg: #c62a36;
+  --action-primary-hover: #da3542;
+  --action-primary-fg: #fffaf0;
+  --primary-text-400: 242 184 102;
+  --primary-text-500: 235 168 84;
+  --primary-text-600: 245 198 122;
+  --primary-text-700: 252 223 172;
+  --bgline: rgba(240, 196, 120, 0.03);
+  --bgline-gold: rgba(240, 184, 101, 0.22);
+
+  --holiday-primary-gradient: linear-gradient(135deg, #cf2e3a 0%, #9b1d28 100%);
+  --holiday-primary-gradient-hover: linear-gradient(135deg, #e13946 0%, #b12330 100%);
+  --holiday-primary-shadow:
+    inset 0 1px 0 rgba(255, 224, 166, 0.28),
+    0 2px 10px rgba(196, 38, 52, 0.35),
+    0 8px 24px rgba(0, 0, 0, 0.36);
+  --holiday-primary-shadow-hover:
+    inset 0 1px 0 rgba(255, 232, 186, 0.38),
+    0 4px 16px rgba(214, 48, 60, 0.42),
+    0 12px 28px rgba(0, 0, 0, 0.42);
+  --holiday-ribbon: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(36, 152, 104, 0.65) 18%,
+    rgba(240, 184, 101, 0.9) 50%,
+    rgba(218, 56, 68, 0.78) 82%,
+    transparent 100%
+  );
+  --holiday-nav-bar: linear-gradient(180deg, #f0b865 0%, #d43844 100%);
+  --holiday-badge-bg: rgba(240, 184, 101, 0.14);
+  --holiday-badge-fg: #f7cf86;
+  --holiday-badge-border: rgba(240, 184, 101, 0.3);
+  --holiday-card-top-sheen: rgba(240, 184, 101, 0.16);
+  --holiday-logo-ring: rgba(240, 184, 101, 0.48);
+  --holiday-selection-bg: rgba(240, 184, 101, 0.24);
+  --holiday-selection-fg: #fff4dd;
+}
+
+/* --------------------------------------------------------------------------
+   2. 元旦模式 (New Year) · 全局设计令牌
+   -------------------------------------------------------------------------- */
+:root[data-holiday-theme='new_year'] {
+  --accent-focus: #cf2e2e;
+  --accent-focus-soft: rgba(207, 46, 46, 0.085);
+  --accent-focus-border: rgba(212, 152, 46, 0.32);
+  --gold: #d49a2a;
+  --gold-fg: #b82525;
+  --surface-page: #faf3ec;
+  --surface-canvas: #fffcf7;
+  --surface-card: #ffffff;
+  --surface-card-hover: #fffaf0;
+  --surface-inset: #f9f2e8;
+  --surface-header: rgba(255, 250, 242, 0.86);
+  --surface-border: rgba(196, 136, 38, 0.16);
+  --surface-border-strong: rgba(207, 46, 46, 0.25);
+  --surface-shadow:
+    0 1px 2px rgba(120, 42, 24, 0.04),
+    0 8px 24px rgba(196, 136, 38, 0.06);
+  --canvas-shadow:
+    0 0 0 1px rgba(196, 136, 38, 0.13),
+    0 16px 40px rgba(140, 48, 28, 0.075);
+  --surface-highlight: rgba(255, 249, 232, 0.95);
+  --action-primary-bg: #c92a2a;
+  --action-primary-hover: #dc352e;
+  --action-primary-fg: #fffaf0;
+  --primary-text-400: 224 72 62;
+  --primary-text-500: 207 46 46;
+  --primary-text-600: 184 36 38;
+  --primary-text-700: 148 26 28;
+  --bgline: rgba(196, 138, 38, 0.044);
+  --bgline-gold: rgba(218, 158, 42, 0.26);
+
+  --holiday-primary-gradient: linear-gradient(135deg, #de3c2c 0%, #b82026 100%);
+  --holiday-primary-gradient-hover: linear-gradient(135deg, #eb4836 0%, #ca262c 100%);
+  --holiday-primary-shadow:
+    inset 0 1px 0 rgba(255, 236, 186, 0.36),
+    0 2px 6px rgba(184, 32, 38, 0.25),
+    0 8px 20px rgba(212, 154, 42, 0.15);
+  --holiday-primary-shadow-hover:
+    inset 0 1px 0 rgba(255, 242, 200, 0.45),
+    0 4px 12px rgba(184, 32, 38, 0.32),
+    0 10px 24px rgba(212, 154, 42, 0.2);
+  --holiday-ribbon: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(218, 56, 44, 0.65) 18%,
+    rgba(232, 174, 58, 0.95) 50%,
+    rgba(218, 56, 44, 0.65) 82%,
+    transparent 100%
+  );
+  --holiday-nav-bar: linear-gradient(180deg, #df3d2e 0%, #e0a632 100%);
+  --holiday-badge-bg: rgba(214, 152, 40, 0.13);
+  --holiday-badge-fg: #a82024;
+  --holiday-badge-border: rgba(214, 152, 40, 0.38);
+  --holiday-card-top-sheen: rgba(226, 168, 56, 0.25);
+  --holiday-logo-ring: rgba(224, 164, 50, 0.54);
+  --holiday-selection-bg: rgba(218, 56, 44, 0.15);
+  --holiday-selection-fg: #8c171c;
+}
+
+:root.dark[data-holiday-theme='new_year'] {
+  --accent-focus: #f5c156;
+  --accent-focus-soft: rgba(245, 193, 86, 0.14);
+  --accent-focus-border: rgba(245, 193, 86, 0.32);
+  --gold: #f5c156;
+  --gold-fg: #f8cd70;
+  --surface-page: #0d080b;
+  --surface-canvas: #150e12;
+  --surface-card: #1c1318;
+  --surface-card-hover: #24181f;
+  --surface-inset: #100a0e;
+  --surface-header: rgba(21, 14, 18, 0.84);
+  --surface-border: rgba(245, 193, 86, 0.15);
+  --surface-border-strong: rgba(245, 193, 86, 0.3);
+  --surface-shadow: 0 4px 22px rgba(0, 0, 0, 0.34);
+  --canvas-shadow:
+    0 0 0 1px rgba(245, 193, 86, 0.14),
+    0 24px 64px rgba(0, 0, 0, 0.62);
+  --surface-highlight: rgba(248, 208, 120, 0.11);
+  --action-primary-bg: #dc3a2e;
+  --action-primary-hover: #ec493c;
+  --action-primary-fg: #fffaf0;
+  --primary-text-400: 245 193 86;
+  --primary-text-500: 242 178 68;
+  --primary-text-600: 249 208 118;
+  --primary-text-700: 254 232 178;
+  --bgline: rgba(245, 193, 86, 0.036);
+  --bgline-gold: rgba(245, 193, 86, 0.28);
+
+  --holiday-primary-gradient: linear-gradient(135deg, #e23f30 0%, #b52028 100%);
+  --holiday-primary-gradient-hover: linear-gradient(135deg, #f04e3e 0%, #c92630 100%);
+  --holiday-primary-shadow:
+    inset 0 1px 0 rgba(255, 232, 174, 0.32),
+    0 2px 12px rgba(226, 63, 48, 0.38),
+    0 8px 24px rgba(0, 0, 0, 0.4);
+  --holiday-primary-shadow-hover:
+    inset 0 1px 0 rgba(255, 240, 196, 0.42),
+    0 4px 18px rgba(240, 78, 62, 0.44),
+    0 12px 28px rgba(0, 0, 0, 0.45);
+  --holiday-ribbon: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 66, 52, 0.72) 18%,
+    rgba(247, 200, 96, 0.96) 50%,
+    rgba(232, 66, 52, 0.72) 82%,
+    transparent 100%
+  );
+  --holiday-nav-bar: linear-gradient(180deg, #f7c860 0%, #e03e32 100%);
+  --holiday-badge-bg: rgba(245, 193, 86, 0.15);
+  --holiday-badge-fg: #fbd57c;
+  --holiday-badge-border: rgba(245, 193, 86, 0.34);
+  --holiday-card-top-sheen: rgba(245, 193, 86, 0.2);
+  --holiday-logo-ring: rgba(245, 193, 86, 0.56);
+  --holiday-selection-bg: rgba(245, 193, 86, 0.24);
+  --holiday-selection-fg: #fff6df;
+}
+
+/* --------------------------------------------------------------------------
+   3. 全局基础表面、画布光晕与组件换肤
+   -------------------------------------------------------------------------- */
+:root[data-holiday-theme] body {
+  background-color: var(--surface-page);
+}
+
+:root[data-holiday-theme] ::selection {
+  background-color: var(--holiday-selection-bg);
+  color: var(--holiday-selection-fg);
+}
+
+/* 圣诞模式：冬夜极光松林 + 炉火暖红光晕 */
+:root[data-holiday-theme='christmas'] .app-canvas {
+  background-color: var(--surface-page);
+  background-image:
+    radial-gradient(ellipse 72% 44% at 18% -6%, rgba(22, 114, 76, 0.115), transparent 64%),
+    radial-gradient(ellipse 62% 38% at 86% -4%, rgba(188, 38, 48, 0.09), transparent 62%),
+    radial-gradient(ellipse 46% 32% at 52% 6%, rgba(212, 160, 68, 0.085), transparent 60%);
+}
+
+:root.dark[data-holiday-theme='christmas'] .app-canvas {
+  background-color: var(--surface-page);
+  background-image:
+    radial-gradient(ellipse 72% 46% at 16% -6%, rgba(28, 146, 98, 0.2), transparent 65%),
+    radial-gradient(ellipse 64% 40% at 88% -4%, rgba(206, 46, 58, 0.15), transparent 62%),
+    radial-gradient(ellipse 46% 34% at 50% 6%, rgba(240, 184, 101, 0.11), transparent 62%);
+}
+
+/* 元旦模式：跨年华彩金芒 + 喜庆朱红霞光 */
+:root[data-holiday-theme='new_year'] .app-canvas {
+  background-color: var(--surface-page);
+  background-image:
+    radial-gradient(ellipse 76% 42% at 50% -8%, rgba(232, 172, 54, 0.145), transparent 66%),
+    radial-gradient(ellipse 56% 36% at 88% 4%, rgba(218, 56, 44, 0.095), transparent 62%),
+    radial-gradient(ellipse 48% 34% at 10% 10%, rgba(232, 172, 54, 0.08), transparent 60%);
+}
+
+:root.dark[data-holiday-theme='new_year'] .app-canvas {
+  background-color: var(--surface-page);
+  background-image:
+    radial-gradient(ellipse 76% 44% at 50% -8%, rgba(245, 193, 86, 0.18), transparent 68%),
+    radial-gradient(ellipse 58% 38% at 88% 4%, rgba(224, 62, 48, 0.17), transparent 62%),
+    radial-gradient(ellipse 46% 32% at 12% 14%, rgba(245, 193, 86, 0.095), transparent 60%);
+}
+
+/* 悬浮画布流光镶边 */
+@media (min-width: 1024px) {
+  :root[data-holiday-theme] .app-floating-canvas {
+    box-shadow:
+      inset 0 1px 0 var(--holiday-card-top-sheen),
+      var(--canvas-shadow);
+  }
+}
+
+/* 顶部栏细丝节日流光饰线 */
+:root[data-holiday-theme] .app-header {
+  overflow: visible;
+}
+
+:root[data-holiday-theme] .app-header::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: var(--holiday-ribbon);
+  background-size: 200% 100%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.92;
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+  animation: holiday-ribbon-flow 9s ease-in-out infinite alternate;
+}
+
+/* 侧边栏节日激活态 + 品牌徽章光圈 */
+:root[data-holiday-theme] .sidebar-logo {
+  position: relative;
+  overflow: visible !important;
+  box-shadow:
+    0 0 0 1.5px var(--holiday-logo-ring),
+    0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-holiday-theme] .sidebar-logo > img {
+  border-radius: 0.7rem;
+}
+
+:root[data-holiday-theme] .sidebar-link-active {
+  position: relative;
+  border-color: var(--accent-focus-border);
+  box-shadow:
+    inset 0 1px 0 var(--holiday-card-top-sheen),
+    0 2px 10px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-holiday-theme] .sidebar-link-active::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--holiday-nav-bar);
+  pointer-events: none;
+}
+
+:root.dark[data-holiday-theme] .sidebar-link-active {
+  background-color: rgba(255, 246, 224, 0.075);
+}
+
+/* 主按钮 & 次按钮节日质感 */
+:root[data-holiday-theme] .btn-primary {
+  background: var(--holiday-primary-gradient);
+  color: var(--action-primary-fg);
+  border-color: rgba(255, 232, 186, 0.28);
+  box-shadow: var(--holiday-primary-shadow);
+}
+
+:root[data-holiday-theme] .btn-primary:hover:not(:disabled) {
+  background: var(--holiday-primary-gradient-hover);
+  box-shadow: var(--holiday-primary-shadow-hover);
+}
+
+:root[data-holiday-theme] .btn-secondary:hover:not(:disabled) {
+  border-color: var(--accent-focus-border);
+}
+
+/* 卡片顶部微光 & 悬停边框 */
+:root[data-holiday-theme] .card {
+  box-shadow:
+    inset 0 1px 0 var(--holiday-card-top-sheen),
+    var(--surface-shadow);
+}
+
+:root[data-holiday-theme] .card-hover:hover {
+  border-color: var(--accent-focus-border);
+}
+
+:root[data-holiday-theme] .dashboard-metric-icon {
+  background: var(--holiday-badge-bg);
+  border-color: var(--holiday-badge-border);
+  color: var(--holiday-badge-fg);
+}
+
+:root[data-holiday-theme] .badge-primary {
+  background-color: var(--holiday-badge-bg);
+  color: var(--holiday-badge-fg);
+  box-shadow: inset 0 0 0 1px var(--holiday-badge-border);
+}
+
+:root[data-holiday-theme] .progress-bar {
+  background-image: var(--holiday-primary-gradient);
+}
+
+:root[data-holiday-theme] .input:focus {
+  border-color: var(--accent-focus);
+  box-shadow: 0 0 0 3px var(--accent-focus-soft);
+}
+
+:root[data-holiday-theme] .toast-info {
+  border-left-color: var(--accent-focus);
+}
+
+:root[data-holiday-theme] .quick-menu-link-active {
+  border-color: var(--accent-focus-border);
+  box-shadow:
+    inset 0 1px 0 var(--holiday-card-top-sheen),
+    0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* --------------------------------------------------------------------------
+   4. 营销首页 (HomeLanding.vue) · 圣诞 & 元旦主题适配
+   -------------------------------------------------------------------------- */
+:root[data-holiday-theme='christmas'] .landing {
+  --ink: #1a241f;
+  --muted: #526158;
+  --accent: #b4232c;
+  --accent-soft: rgba(180, 35, 44, 0.09);
+  --accent-border: rgba(198, 146, 58, 0.34);
+  --border: rgba(26, 77, 56, 0.11);
+  --card: #ffffff;
+  --soft: #f4efe7;
+  --header: rgba(255, 252, 246, 0.86);
+  --model-surface: linear-gradient(145deg, #f3faf5 0%, #fffdf9 68%);
+  --glass: linear-gradient(135deg, rgba(255, 253, 248, 0.94), rgba(246, 241, 233, 0.9));
+  --glass-ink: #1a241f;
+  --glass-border: rgba(26, 77, 56, 0.13);
+  --glass-shadow: rgba(24, 52, 39, 0.1);
+  --inset: #f6f2eb;
+  background-color: #f7f3ec;
+  background-image:
+    radial-gradient(ellipse 74% 42% at 20% -6%, rgba(22, 114, 76, 0.12), transparent 65%),
+    radial-gradient(ellipse 58% 36% at 86% 2%, rgba(188, 38, 48, 0.09), transparent 62%),
+    radial-gradient(ellipse 46% 30% at 50% 8%, rgba(212, 160, 68, 0.09), transparent 60%);
+}
+
+:root.dark[data-holiday-theme='christmas'] .landing.is-dark,
+:root[data-holiday-theme='christmas'] .landing.is-dark {
+  --ink: #f7f3ea;
+  --muted: #a6b7ae;
+  --accent: #f0b865;
+  --accent-soft: rgba(240, 184, 101, 0.14);
+  --accent-border: rgba(240, 184, 101, 0.32);
+  --border: rgba(235, 198, 128, 0.13);
+  --card: #12211c;
+  --soft: #0b1511;
+  --header: rgba(13, 24, 20, 0.84);
+  --model-surface: linear-gradient(145deg, rgba(32, 134, 92, 0.18) 0%, #12211c 68%);
+  --glass: linear-gradient(135deg, rgba(20, 38, 32, 0.92), rgba(12, 22, 18, 0.92));
+  --glass-ink: #f7f3ea;
+  --glass-border: rgba(240, 184, 101, 0.18);
+  --glass-shadow: rgba(0, 0, 0, 0.56);
+  --inset: #0a1410;
+  background-color: #08110e;
+  background-image:
+    radial-gradient(ellipse 74% 44% at 18% -6%, rgba(28, 146, 98, 0.22), transparent 66%),
+    radial-gradient(ellipse 56% 38% at 88% 4%, rgba(206, 46, 58, 0.17), transparent 62%),
+    radial-gradient(ellipse 46% 30% at 50% 6%, rgba(240, 184, 101, 0.12), transparent 62%);
+}
+
+:root[data-holiday-theme='new_year'] .landing {
+  --ink: #241816;
+  --muted: #6e5750;
+  --accent: #cf2e2e;
+  --accent-soft: rgba(214, 152, 40, 0.13);
+  --accent-border: rgba(214, 152, 40, 0.38);
+  --border: rgba(196, 136, 38, 0.16);
+  --card: #ffffff;
+  --soft: #f8efe4;
+  --header: rgba(255, 250, 242, 0.86);
+  --model-surface: linear-gradient(145deg, #fff5e3 0%, #fffdf8 68%);
+  --glass: linear-gradient(135deg, rgba(255, 252, 245, 0.95), rgba(250, 240, 228, 0.9));
+  --glass-ink: #241816;
+  --glass-border: rgba(206, 146, 42, 0.22);
+  --glass-shadow: rgba(140, 48, 28, 0.11);
+  --inset: #f9f2e8;
+  background-color: #fbf4ec;
+  background-image:
+    radial-gradient(ellipse 76% 42% at 50% -8%, rgba(232, 172, 54, 0.16), transparent 66%),
+    radial-gradient(ellipse 56% 36% at 86% 4%, rgba(218, 56, 44, 0.1), transparent 62%),
+    radial-gradient(ellipse 44% 30% at 14% 12%, rgba(232, 172, 54, 0.09), transparent 60%);
+}
+
+:root.dark[data-holiday-theme='new_year'] .landing.is-dark,
+:root[data-holiday-theme='new_year'] .landing.is-dark {
+  --ink: #fdf5e8;
+  --muted: #c2aba0;
+  --accent: #f5c156;
+  --accent-soft: rgba(245, 193, 86, 0.15);
+  --accent-border: rgba(245, 193, 86, 0.34);
+  --border: rgba(245, 193, 86, 0.15);
+  --card: #1c1318;
+  --soft: #120b0f;
+  --header: rgba(21, 14, 18, 0.84);
+  --model-surface: linear-gradient(145deg, rgba(226, 63, 48, 0.14) 0%, #1c1318 68%);
+  --glass: linear-gradient(135deg, rgba(34, 22, 28, 0.92), rgba(18, 11, 15, 0.92));
+  --glass-ink: #fdf5e8;
+  --glass-border: rgba(245, 193, 86, 0.22);
+  --glass-shadow: rgba(0, 0, 0, 0.6);
+  --inset: #100a0e;
+  background-color: #0d080b;
+  background-image:
+    radial-gradient(ellipse 76% 44% at 50% -8%, rgba(245, 193, 86, 0.2), transparent 68%),
+    radial-gradient(ellipse 56% 38% at 88% 6%, rgba(224, 62, 48, 0.19), transparent 62%),
+    radial-gradient(ellipse 46% 30% at 12% 14%, rgba(245, 193, 86, 0.1), transparent 60%);
+}
+
+:root[data-holiday-theme] .landing .landing-header::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: var(--holiday-ribbon);
+  background-size: 200% 100%;
+  pointer-events: none;
+  animation: holiday-ribbon-flow 9s ease-in-out infinite alternate;
+}
+
+:root[data-holiday-theme] .landing .button-primary,
+:root[data-holiday-theme] .landing.is-dark .button-primary {
+  background: var(--holiday-primary-gradient);
+  color: var(--action-primary-fg);
+  border-color: rgba(255, 232, 186, 0.34);
+  box-shadow: var(--holiday-primary-shadow);
+}
+
+:root[data-holiday-theme] .landing .button-primary:hover,
+:root[data-holiday-theme] .landing.is-dark .button-primary:hover {
+  background: var(--holiday-primary-gradient-hover);
+  box-shadow: var(--holiday-primary-shadow-hover);
+}
+
+:root[data-holiday-theme] .landing .button-entry {
+  background: var(--holiday-primary-gradient);
+  color: var(--action-primary-fg);
+  box-shadow: 0 2px 10px rgba(160, 28, 36, 0.22);
+}
+
+:root[data-holiday-theme] .landing .hero h1 {
+  background: linear-gradient(155deg, var(--ink) 26%, var(--gold-fg) 96%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-holiday-theme='christmas'] .landing .api-type {
+  background: linear-gradient(
+    160deg,
+    rgba(24, 118, 78, 0.24) 10%,
+    rgba(218, 166, 72, 0.26) 50%,
+    rgba(196, 46, 56, 0.14) 90%
+  );
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-holiday-theme='new_year'] .landing .api-type {
+  background: linear-gradient(
+    160deg,
+    rgba(232, 174, 58, 0.3) 10%,
+    rgba(224, 62, 48, 0.24) 55%,
+    rgba(232, 174, 58, 0.08) 92%
+  );
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* --------------------------------------------------------------------------
+   5. 登录 / 注册页 & 简洁首页 · 节日适配
+   -------------------------------------------------------------------------- */
+:root[data-holiday-theme] [data-testid='compact-home'] {
+  background-color: var(--surface-page);
+}
+
+:root[data-holiday-theme='christmas'] [data-testid='compact-home'] {
+  background-image:
+    radial-gradient(ellipse 72% 44% at 18% -6%, rgba(22, 114, 76, 0.12), transparent 64%),
+    radial-gradient(ellipse 58% 36% at 86% -4%, rgba(188, 38, 48, 0.09), transparent 62%);
+}
+
+:root[data-holiday-theme='new_year'] [data-testid='compact-home'] {
+  background-image:
+    radial-gradient(ellipse 76% 42% at 50% -8%, rgba(232, 172, 54, 0.16), transparent 66%),
+    radial-gradient(ellipse 56% 36% at 88% 4%, rgba(218, 56, 44, 0.1), transparent 62%);
+}
+
+:root[data-holiday-theme] [data-testid='compact-home'] > header {
+  background: var(--surface-header);
+  border-color: var(--surface-border);
+}
+
+:root[data-holiday-theme] [data-testid='compact-home'] > header::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: var(--holiday-ribbon);
+  background-size: 200% 100%;
+  pointer-events: none;
+  animation: holiday-ribbon-flow 9s ease-in-out infinite alternate;
+}
+
+:root[data-holiday-theme='christmas'] .auth-sky {
+  background:
+    radial-gradient(ellipse 75% 46% at 22% -5%, rgba(22, 114, 76, 0.13), transparent 65%),
+    radial-gradient(ellipse 58% 42% at 86% 12%, rgba(188, 38, 48, 0.1), transparent 60%),
+    radial-gradient(ellipse 46% 32% at 50% 92%, rgba(212, 160, 68, 0.08), transparent 60%),
+    var(--surface-page);
+}
+
+:root.dark[data-holiday-theme='christmas'] .auth-sky {
+  background:
+    radial-gradient(ellipse 75% 46% at 22% -5%, rgba(28, 146, 98, 0.22), transparent 65%),
+    radial-gradient(ellipse 58% 44% at 86% 14%, rgba(206, 46, 58, 0.17), transparent 60%),
+    radial-gradient(ellipse 48% 36% at 52% 94%, rgba(240, 184, 101, 0.11), transparent 62%),
+    var(--surface-page);
+}
+
+:root[data-holiday-theme='new_year'] .auth-sky {
+  background:
+    radial-gradient(ellipse 76% 45% at 26% -5%, rgba(232, 172, 54, 0.16), transparent 66%),
+    radial-gradient(ellipse 58% 42% at 86% 14%, rgba(218, 56, 44, 0.11), transparent 60%),
+    radial-gradient(ellipse 46% 32% at 50% 94%, rgba(232, 172, 54, 0.09), transparent 60%),
+    var(--surface-page);
+}
+
+:root.dark[data-holiday-theme='new_year'] .auth-sky {
+  background:
+    radial-gradient(ellipse 76% 46% at 26% -5%, rgba(245, 193, 86, 0.2), transparent 66%),
+    radial-gradient(ellipse 58% 44% at 86% 16%, rgba(224, 62, 48, 0.19), transparent 60%),
+    radial-gradient(ellipse 48% 36% at 52% 94%, rgba(245, 193, 86, 0.11), transparent 62%),
+    var(--surface-page);
+}
+
+:root[data-holiday-theme] .auth-brand {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   6. 共享节日饰件与动效关键帧
+   -------------------------------------------------------------------------- */
+.holiday-brand-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.holiday-effect-toggle {
+  position: relative;
+}
+
+.holiday-effect-toggle-active {
+  color: var(--accent-focus);
+}
+
+.holiday-effect-toggle-muted {
+  opacity: 0.58;
+}
+
+@keyframes holiday-ribbon-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes holiday-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes holiday-lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-3.5deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes holiday-star-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.94) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(12deg);
+  }
+}
+
+/* 用户关闭节日动效或系统开启减少动效时，暂停所有装饰动画但保留节日配色与静态点缀 */
+:root[data-holiday-effects='muted'] .app-header::before,
+:root[data-holiday-effects='muted'] .landing .landing-header::before,
+:root[data-holiday-effects='muted'] .holiday-animated,
+:root[data-holiday-effects='muted'] .holiday-animated * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-holiday-theme] .app-header::before,
+  :root[data-holiday-theme] .landing .landing-header::before,
+  .holiday-animated,
+  .holiday-animated * {
+    animation: none !important;
+  }
+}

@@ -159,6 +159,7 @@ type SystemSettings struct {
 	DocURL                      string
 	HomeContent                 string
 	CompactHomeEnabled          bool
+	HolidayTheme                string
 	HideCcsImportButton         bool
 	CcsCodexDefaultModel        string
 	CcsGrokDefaultModel         string
@@ -375,6 +376,7 @@ type PublicSettings struct {
 	DocURL                              string
 	HomeContent                         string
 	CompactHomeEnabled                  bool
+	HolidayTheme                        string
 	HideCcsImportButton                 bool
 	CcsCodexDefaultModel                string
 	CcsGrokDefaultModel                 string

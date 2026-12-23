@@ -816,6 +816,18 @@ export default {
         homeContentIframeWarning: '⚠️ iframe mode note: Some websites have X-Frame-Options or CSP security policies that prevent embedding in iframes. If the page appears blank or shows an error, please verify the target website allows embedding, or consider using HTML mode to build your own content.',
         compactHome: 'Compact Home Page',
         compactHomeHint: 'Show a restrained site identity page when no custom home page content is set.',
+        holidayTheme: 'Holiday Theme Mode',
+        holidayThemeHint: 'Switch the site-wide festive UI style across light and dark modes. Click an option to preview live, then save to apply globally. Users can mute animations locally from the header.',
+        holidayThemePreviewHint: 'Live preview active — click Save below to apply this holiday theme site-wide.',
+        holidayThemeResetPreview: 'Revert preview',
+        holidayThemeOptions: {
+          default: 'Default',
+          defaultDesc: 'Classic Obsidian & Mist neutral design without festive accents',
+          christmas: 'Christmas Mode',
+          christmasDesc: 'Nordic pine, berry crimson & hearth gold with gentle snowfall and fairy lights',
+          newYear: 'New Year Mode',
+          newYearDesc: 'Auspicious vermilion, champagne gold & starlight with rising embers and lanterns'
+        },
         hideCcsImportButton: 'Hide CCS Import Button',
         hideCcsImportButtonHint: 'When enabled, the "Import to CCS" button will be hidden on the API Keys page'
       },

@@ -811,6 +811,18 @@ export default {
           '⚠️ iframe 模式提示：部分网站设置了 X-Frame-Options 或 CSP 安全策略，禁止被嵌入到 iframe 中。如果页面显示空白或报错，请确认目标网站允许被嵌入，或考虑使用 HTML 模式自行构建页面内容。',
         compactHome: '简洁首页',
         compactHomeHint: '未设置自定义首页内容时，展示简洁的站点信息页面。',
+        holidayTheme: '节日主题风格',
+        holidayThemeHint: '统一切换全站节日视觉氛围（支持浅色/深色双主题）；点击选项可实时预览，保存后对全站生效。用户可在顶栏随时关闭动态粒子效果。',
+        holidayThemePreviewHint: '正在实时预览该节日风格，点击下方「保存设置」后对全站生效。',
+        holidayThemeResetPreview: '恢复已保存主题',
+        holidayThemeOptions: {
+          default: '默认风格',
+          defaultDesc: '曜石微光经典中性视觉，无节日装饰',
+          christmas: '圣诞模式',
+          christmasDesc: '松针绿 × 浆果红 × 暖炉鎏金，配飘雪与彩灯点缀',
+          newYear: '元旦模式',
+          newYearDesc: '朱砂庆红 × 香槟鎏金 × 跨年星辉，配星火与灯笼点缀'
+        },
         hideCcsImportButton: '隐藏 CCS 导入按钮',
         hideCcsImportButtonHint: '启用后将在 API Keys 页面隐藏"导入 CCS"按钮'
       },

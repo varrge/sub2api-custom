@@ -159,6 +159,7 @@ type SystemSettings struct {
 	DocURL                      string           `json:"doc_url"`
 	HomeContent                 string           `json:"home_content"`
 	CompactHomeEnabled          bool             `json:"compact_home_enabled"`
+	HolidayTheme                string           `json:"holiday_theme"`
 	HideCcsImportButton         bool             `json:"hide_ccs_import_button"`
 	CcsCodexDefaultModel        string           `json:"ccs_codex_default_model"`
 	CcsGrokDefaultModel         string           `json:"ccs_grok_default_model"`
@@ -415,6 +416,7 @@ type PublicSettings struct {
 	DocURL                              string                   `json:"doc_url"`
 	HomeContent                         string                   `json:"home_content"`
 	CompactHomeEnabled                  bool                     `json:"compact_home_enabled"`
+	HolidayTheme                        string                   `json:"holiday_theme"`
 	HideCcsImportButton                 bool                     `json:"hide_ccs_import_button"`
 	CcsCodexDefaultModel                string                   `json:"ccs_codex_default_model"`
 	CcsGrokDefaultModel                 string                   `json:"ccs_grok_default_model"`

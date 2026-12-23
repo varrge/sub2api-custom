@@ -162,6 +162,7 @@ type UpdateSettingsRequest struct {
 	DocURL                      string                `json:"doc_url"`
 	HomeContent                 string                `json:"home_content"`
 	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
+	HolidayTheme                *string               `json:"holiday_theme"`
 	HideCcsImportButton         bool                  `json:"hide_ccs_import_button"`
 	CcsCodexDefaultModel        string                `json:"ccs_codex_default_model"`
 	CcsGrokDefaultModel         string                `json:"ccs_grok_default_model"`
@@ -1580,6 +1581,11 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
+	holidayTheme := previousSettings.HolidayTheme
+	if req.HolidayTheme != nil {
+		holidayTheme = service.NormalizeHolidayTheme(*req.HolidayTheme)
+	}
+
 	settings := &service.SystemSettings{
 		// 系统全局 platform quota 默认值（整体替换语义）
 		DefaultPlatformQuotas:       req.DefaultPlatformQuotas,
@@ -1707,6 +1713,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
+		HolidayTheme:                           holidayTheme,
 		HideCcsImportButton:                    req.HideCcsImportButton,
 		CcsCodexDefaultModel:                   req.CcsCodexDefaultModel,
 		CcsGrokDefaultModel:                    req.CcsGrokDefaultModel,
@@ -2430,6 +2437,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,
+		HolidayTheme:                                           updatedSettings.HolidayTheme,
 		HideCcsImportButton:                                    updatedSettings.HideCcsImportButton,
 		CcsCodexDefaultModel:                                   updatedSettings.CcsCodexDefaultModel,
 		CcsGrokDefaultModel:                                    updatedSettings.CcsGrokDefaultModel,

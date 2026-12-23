@@ -6789,6 +6789,81 @@
                 <Toggle v-model="form.compact_home_enabled" data-testid="compact-home-toggle" />
               </div>
 
+              <!-- Holiday Theme Mode -->
+              <div class="border-t border-gray-100 pt-4 dark:border-dark-700" data-testid="holiday-theme-section">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <label class="font-medium text-gray-900 dark:text-white">{{
+                      t("admin.settings.site.holidayTheme")
+                    }}</label>
+                    <p class="mt-0.5 text-sm text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.site.holidayThemeHint") }}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
+                  role="radiogroup"
+                  :aria-label="t('admin.settings.site.holidayTheme')"
+                >
+                  <button
+                    v-for="option in holidayThemeOptions"
+                    :key="option.value"
+                    type="button"
+                    role="radio"
+                    :aria-checked="form.holiday_theme === option.value"
+                    :data-testid="`holiday-theme-option-${option.value}`"
+                    class="group relative flex flex-col items-start rounded-xl border p-3.5 text-left transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-primary-500/40"
+                    :class="
+                      form.holiday_theme === option.value
+                        ? 'border-primary-500 bg-primary-50/40 shadow-sm dark:border-primary-400 dark:bg-primary-900/20'
+                        : 'border-gray-200 bg-white/70 hover:border-gray-300 dark:border-dark-700 dark:bg-dark-800/60 dark:hover:border-dark-600'
+                    "
+                    @click="selectHolidayTheme(option.value)"
+                  >
+                    <div class="flex w-full items-center justify-between gap-2">
+                      <div class="flex items-center gap-1.5" aria-hidden="true">
+                        <span
+                          v-for="(swatch, idx) in option.swatches"
+                          :key="idx"
+                          class="h-3.5 w-3.5 rounded-full ring-1 ring-black/10 dark:ring-white/15"
+                          :style="{ background: swatch }"
+                        ></span>
+                      </div>
+                      <span
+                        v-if="form.holiday_theme === option.value"
+                        class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary-600 text-white dark:bg-primary-500"
+                      >
+                        <Icon name="check" size="xs" />
+                      </span>
+                    </div>
+                    <span class="mt-2.5 text-sm font-semibold text-gray-900 dark:text-white">
+                      {{ t(`admin.settings.site.holidayThemeOptions.${option.labelKey}`) }}
+                    </span>
+                    <span class="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+                      {{ t(`admin.settings.site.holidayThemeOptions.${option.descKey}`) }}
+                    </span>
+                  </button>
+                </div>
+
+                <div
+                  v-if="isHolidayThemePreviewing"
+                  class="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/40 dark:bg-amber-900/20 dark:text-amber-200"
+                  data-testid="holiday-theme-preview-banner"
+                >
+                  <span>{{ t("admin.settings.site.holidayThemePreviewHint") }}</span>
+                  <button
+                    type="button"
+                    class="font-medium underline underline-offset-2 hover:opacity-80"
+                    data-testid="holiday-theme-reset-preview"
+                    @click="resetHolidayThemePreview"
+                  >
+                    {{ t("admin.settings.site.holidayThemeResetPreview") }}
+                  </button>
+                </div>
+              </div>
+
               <!-- Hide CCS Import Button -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -9469,6 +9544,7 @@ import {
   TOP_QUICK_MENU_OPTIONS,
   normalizeTopQuickMenuItems,
 } from "@/utils/topQuickMenu";
+import { normalizeHolidayTheme, type HolidayTheme } from "@/utils/holidayTheme";
 
 const { t, locale } = useI18n();
 const appStore = useAppStore();
@@ -9652,6 +9728,7 @@ watch(activeTab, async () => {
 onBeforeUnmount(() => {
   settingsTabsResizeObserver?.disconnect();
   settingsTabsResizeObserver = null;
+  appStore.clearHolidayThemePreview?.();
 });
 
 function handleSettingsTabKeydown(event: KeyboardEvent, tab: SettingsTab): void {
@@ -10338,6 +10415,7 @@ const form = reactive<SettingsForm>({
   doc_url: "",
   home_content: "",
   compact_home_enabled: false,
+  holiday_theme: "default" as HolidayTheme,
   backend_mode_enabled: false,
   hide_ccs_import_button: false,
   payment_enabled: false,
@@ -11712,6 +11790,8 @@ async function loadSettings() {
       settings.account_scheduling_thresholds,
     );
     form.backend_mode_enabled = settings.backend_mode_enabled;
+    form.holiday_theme = normalizeHolidayTheme(settings.holiday_theme);
+    appStore.clearHolidayThemePreview?.();
     form.default_subscriptions = normalizeDefaultSubscriptionSettings(
       settings.default_subscriptions,
     );
@@ -11914,6 +11994,53 @@ const siteBillingMode = computed<SiteBillingMode>({
 const siteBillingModeHint = computed(() =>
   t(`admin.settings.features.siteBillingMode.hints.${SITE_BILLING_MODE_I18N_KEYS[siteBillingMode.value]}`),
 );
+
+const holidayThemeOptions: ReadonlyArray<{
+  value: HolidayTheme;
+  labelKey: "default" | "christmas" | "newYear";
+  descKey: "defaultDesc" | "christmasDesc" | "newYearDesc";
+  swatches: readonly string[];
+}> = [
+  {
+    value: "default",
+    labelKey: "default",
+    descKey: "defaultDesc",
+    swatches: ["#3b5bdb", "#8da8ff", "#13161d"],
+  },
+  {
+    value: "christmas",
+    labelKey: "christmas",
+    descKey: "christmasDesc",
+    swatches: ["#166544", "#b4232c", "#d9a243"],
+  },
+  {
+    value: "new_year",
+    labelKey: "newYear",
+    descKey: "newYearDesc",
+    swatches: ["#cf2e2e", "#e6ab3c", "#1c1318"],
+  },
+];
+
+const isHolidayThemePreviewing = computed(
+  () =>
+    appStore.holidayThemePreview != null &&
+    form.holiday_theme !== (appStore.holidayTheme ?? "default"),
+);
+
+function selectHolidayTheme(theme: HolidayTheme): void {
+  const normalized = normalizeHolidayTheme(theme);
+  form.holiday_theme = normalized;
+  if (normalized === (appStore.holidayTheme ?? "default")) {
+    appStore.clearHolidayThemePreview?.();
+  } else {
+    appStore.setHolidayThemePreview?.(normalized);
+  }
+}
+
+function resetHolidayThemePreview(): void {
+  form.holiday_theme = appStore.holidayTheme ?? "default";
+  appStore.clearHolidayThemePreview?.();
+}
 
 async function saveSettings() {
   if (activeTab.value === "privileges") {
@@ -12129,6 +12256,7 @@ async function saveSettings() {
       doc_url: form.doc_url,
       home_content: form.home_content,
       compact_home_enabled: form.compact_home_enabled,
+      holiday_theme: normalizeHolidayTheme(form.holiday_theme),
       backend_mode_enabled: form.backend_mode_enabled,
       hide_ccs_import_button: form.hide_ccs_import_button,
       table_default_page_size: form.table_default_page_size,
@@ -12561,6 +12689,8 @@ async function saveSettings() {
     // Save web search emulation config separately (errors handled internally)
     const wsOk = await saveWebSearchConfig();
     // Refresh cached settings so sidebar/header update immediately
+    form.holiday_theme = normalizeHolidayTheme(updated.holiday_theme);
+    appStore.clearHolidayThemePreview?.();
     await appStore.fetchPublicSettings(true);
     await adminSettingsStore.fetch(true);
     if (wsOk) {

@@ -11,9 +11,10 @@
       <!-- Custom Logo or Default Logo -->
       <router-link
         :to="homePath"
-        class="sidebar-logo flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-white/80 ring-1 ring-black/[0.07] shadow-sm transition-opacity hover:opacity-85 dark:bg-white/[0.05] dark:ring-white/[0.1]"
+        class="sidebar-logo relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl bg-white/80 ring-1 ring-black/[0.07] shadow-sm transition-opacity hover:opacity-85 dark:bg-white/[0.05] dark:ring-white/[0.1]"
         @click="handleMenuItemClick(homePath)"
       >
+        <HolidayLogoAccent size="sm" />
         <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
       </router-link>
       <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
@@ -240,6 +241,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAdminSettingsStore, useAppStore, useAuthStore, useOnboardingStore, useSupportTicketStore } from '@/stores'
 import VersionBadge from '@/components/common/VersionBadge.vue'
+import HolidayLogoAccent from '@/components/common/HolidayLogoAccent.vue'
 import PrivilegeTitleBadge from '@/components/common/PrivilegeTitleBadge.vue'
 import Icon from '@/components/icons/Icon.vue'
 import SidebarNavItem, { type SidebarNavEntry } from './SidebarNavItem.vue'

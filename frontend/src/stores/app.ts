@@ -13,6 +13,13 @@ import {
   type ReleaseInfo
 } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
+import {
+  applyHolidayThemeToDocument,
+  normalizeHolidayTheme,
+  readHolidayEffectsMuted,
+  writeHolidayEffectsMuted,
+  type HolidayTheme
+} from '@/utils/holidayTheme'
 
 export const useAppStore = defineStore('app', () => {
   // ==================== State ====================
@@ -32,6 +39,9 @@ export const useAppStore = defineStore('app', () => {
   const contactInfo = ref<string>('')
   const apiBaseUrl = ref<string>('')
   const docUrl = ref<string>('')
+  const holidayTheme = ref<HolidayTheme>('default')
+  const holidayThemePreview = ref<HolidayTheme | null>(null)
+  const holidayEffectsMuted = ref<boolean>(readHolidayEffectsMuted())
   const cachedPublicSettings = ref<PublicSettings | null>(null)
   let publicSettingsRequest: Promise<PublicSettings | null> | null = null
   let sidebarGroupsRevision = 0
@@ -54,6 +64,38 @@ export const useAppStore = defineStore('app', () => {
 
   const hasActiveToasts = computed(() => toasts.value.length > 0)
   const backendModeEnabled = computed(() => cachedPublicSettings.value?.backend_mode_enabled ?? false)
+  const effectiveHolidayTheme = computed<HolidayTheme>(
+    () => holidayThemePreview.value ?? holidayTheme.value
+  )
+  const holidayEffectsActive = computed<boolean>(
+    () => effectiveHolidayTheme.value !== 'default' && !holidayEffectsMuted.value
+  )
+
+  function syncHolidayThemeDocument(): void {
+    applyHolidayThemeToDocument(effectiveHolidayTheme.value, holidayEffectsMuted.value)
+  }
+
+  function setHolidayThemePreview(theme: HolidayTheme | null): void {
+    holidayThemePreview.value = theme === null ? null : normalizeHolidayTheme(theme)
+    syncHolidayThemeDocument()
+  }
+
+  function clearHolidayThemePreview(): void {
+    if (holidayThemePreview.value !== null) {
+      holidayThemePreview.value = null
+      syncHolidayThemeDocument()
+    }
+  }
+
+  function setHolidayEffectsMuted(muted: boolean): void {
+    holidayEffectsMuted.value = muted
+    writeHolidayEffectsMuted(muted)
+    syncHolidayThemeDocument()
+  }
+
+  function toggleHolidayEffectsMuted(): void {
+    setHolidayEffectsMuted(!holidayEffectsMuted.value)
+  }
 
   const loadingCount = ref<number>(0)
 
@@ -305,7 +347,9 @@ export const useAppStore = defineStore('app', () => {
     contactInfo.value = config.contact_info || ''
     apiBaseUrl.value = config.api_base_url || ''
     docUrl.value = config.doc_url || ''
+    holidayTheme.value = normalizeHolidayTheme(config.holiday_theme)
     publicSettingsLoaded.value = true
+    syncHolidayThemeDocument()
   }
 
   /**
@@ -351,6 +395,7 @@ export const useAppStore = defineStore('app', () => {
         doc_url: docUrl.value,
         home_content: '',
         compact_home_enabled: false,
+        holiday_theme: holidayTheme.value,
         hide_ccs_import_button: false,
         payment_enabled: false,
         table_default_page_size: 20,
@@ -469,6 +514,9 @@ export const useAppStore = defineStore('app', () => {
     contactInfo,
     apiBaseUrl,
     docUrl,
+    holidayTheme,
+    holidayThemePreview,
+    holidayEffectsMuted,
     cachedPublicSettings,
 
     // Version state
@@ -484,6 +532,8 @@ export const useAppStore = defineStore('app', () => {
     // Computed
     hasActiveToasts,
     backendModeEnabled,
+    effectiveHolidayTheme,
+    holidayEffectsActive,
 
     // Actions
     toggleSidebar,
@@ -509,6 +559,12 @@ export const useAppStore = defineStore('app', () => {
     // Public settings actions
     fetchPublicSettings,
     clearPublicSettingsCache,
-    initFromInjectedConfig
+    initFromInjectedConfig,
+
+    // Holiday theme actions
+    setHolidayThemePreview,
+    clearHolidayThemePreview,
+    setHolidayEffectsMuted,
+    toggleHolidayEffectsMuted
   }
 })

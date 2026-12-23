@@ -346,6 +346,8 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyDocURL] = settings.DocURL
 	updates[SettingKeyHomeContent] = settings.HomeContent
 	updates[SettingKeyCompactHomeEnabled] = strconv.FormatBool(settings.CompactHomeEnabled)
+	settings.HolidayTheme = NormalizeHolidayTheme(settings.HolidayTheme)
+	updates[SettingKeyHolidayTheme] = settings.HolidayTheme
 	updates[SettingKeyHideCcsImportButton] = strconv.FormatBool(settings.HideCcsImportButton)
 	for key, raw := range map[string]string{
 		SettingKeyCcsCodexDefaultModel: settings.CcsCodexDefaultModel,

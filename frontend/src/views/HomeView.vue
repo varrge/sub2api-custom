@@ -18,14 +18,18 @@
     data-testid="compact-home"
     class="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-white"
   >
-    <header class="border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-dark-800">
+    <header class="relative border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-dark-800">
+      <HolidayHeaderAccent />
       <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
-          <img
-            :src="siteLogo || '/logo.svg'"
-            alt="Logo"
-            class="h-9 w-9 shrink-0 rounded-lg object-contain"
-          />
+          <span class="holiday-brand-wrap shrink-0">
+            <HolidayLogoAccent size="sm" />
+            <img
+              :src="siteLogo || '/logo.svg'"
+              alt="Logo"
+              class="h-9 w-9 shrink-0 rounded-lg object-contain"
+            />
+          </span>
           <span class="min-w-0 truncate text-base font-semibold">{{ siteName }}</span>
         </div>
         <div class="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
@@ -49,6 +53,7 @@
             <Icon name="grid" size="md" />
             <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
           </router-link>
+          <HolidayEffectsToggle variant="compact" />
           <button
             class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800"
             :title="isDark ? t('home.switchToLight') : t('home.switchToDark')"
@@ -69,11 +74,14 @@
 
     <main class="flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
       <div class="min-w-0 max-w-2xl text-center">
-        <img
-          :src="siteLogo || '/logo.svg'"
-          alt="Logo"
-          class="mx-auto mb-6 h-20 w-20 rounded-2xl object-contain"
-        />
+        <span class="holiday-brand-wrap mx-auto mb-6">
+          <HolidayLogoAccent size="lg" />
+          <img
+            :src="siteLogo || '/logo.svg'"
+            alt="Logo"
+            class="h-20 w-20 rounded-2xl object-contain"
+          />
+        </span>
         <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
         <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
         <router-link
@@ -110,6 +118,9 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import HolidayHeaderAccent from '@/components/common/HolidayHeaderAccent.vue'
+import HolidayLogoAccent from '@/components/common/HolidayLogoAccent.vue'
+import HolidayEffectsToggle from '@/components/common/HolidayEffectsToggle.vue'
 import HomeLanding from '@/components/home/HomeLanding.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'

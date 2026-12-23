@@ -305,3 +305,34 @@ func TestSettingHandler_GetPublicSettings_ExposesActivityCampaignsFlag(t *testin
 		})
 	}
 }
+
+func TestSettingHandler_GetPublicSettings_ExposesHolidayTheme(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"", service.HolidayThemeDefault},
+		{"christmas", service.HolidayThemeChristmas},
+		{"new_year", service.HolidayThemeNewYear},
+		{"new-year", service.HolidayThemeNewYear},
+		{"invalid", service.HolidayThemeDefault},
+	}
+	for _, tc := range cases {
+		t.Run(tc.raw, func(t *testing.T) {
+			h := NewSettingHandler(service.NewSettingService(&settingHandlerPublicRepoStub{values: map[string]string{
+				service.SettingKeyHolidayTheme: tc.raw,
+			}}, &config.Config{}), "test-version")
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/settings/public", nil)
+			h.GetPublicSettings(c)
+			require.Equal(t, http.StatusOK, rec.Code)
+			var envelope struct {
+				Data map[string]any `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &envelope))
+			require.Equal(t, tc.want, envelope.Data["holiday_theme"])
+		})
+	}
+}

@@ -21,7 +21,22 @@ const (
 	GrokDefaultBaseURLModeUSWest2 = "us-west-2"
 	GrokDefaultBaseURLModeEUWest1 = "eu-west-1"
 	GrokDefaultBaseURLModeCLI     = "cli"
+
+	HolidayThemeDefault   = "default"
+	HolidayThemeChristmas = "christmas"
+	HolidayThemeNewYear   = "new_year"
 )
+
+func NormalizeHolidayTheme(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case HolidayThemeChristmas:
+		return HolidayThemeChristmas
+	case HolidayThemeNewYear, "new-year", "newyear":
+		return HolidayThemeNewYear
+	default:
+		return HolidayThemeDefault
+	}
+}
 
 func normalizeGrokDefaultBaseURLMode(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {

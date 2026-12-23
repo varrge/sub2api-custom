@@ -1,5 +1,6 @@
 <template>
   <header class="app-header sticky top-0 z-30 border-b backdrop-blur-xl lg:top-2.5 lg:rounded-t-[17px]" style="background: var(--surface-header); border-color: var(--surface-border);">
+    <HolidayHeaderAccent />
     <div class="header-inner relative flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2 py-1 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
       <div class="header-leading flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
@@ -130,6 +131,9 @@
           <!-- Announcement Bell -->
           <AnnouncementBell v-if="user" data-testid="header-announcement" />
 
+          <!-- Holiday Effects Toggle (only shown when a holiday theme is active) -->
+          <HolidayEffectsToggle v-if="user" variant="header" />
+
           <!-- Theme Toggle -->
           <button
             v-if="user"
@@ -212,6 +216,8 @@ import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import SubscriptionProgressMini from '@/components/common/SubscriptionProgressMini.vue'
 import SharedCreditMini from '@/components/common/SharedCreditMini.vue'
 import AnnouncementBell from '@/components/common/AnnouncementBell.vue'
+import HolidayHeaderAccent from '@/components/common/HolidayHeaderAccent.vue'
+import HolidayEffectsToggle from '@/components/common/HolidayEffectsToggle.vue'
 import ActivityLeaderboard from '@/components/common/ActivityLeaderboard.vue'
 import VotingPopover from '@/components/voting/VotingPopover.vue'
 import Icon from '@/components/icons/Icon.vue'

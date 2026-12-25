@@ -138,6 +138,26 @@ describe('AppSidebar enterprise navigation', () => {
     host = undefined
   })
 
+  it('shows enterprise recipients a one-time notification per batch', async () => {
+    state.isEnterprise = true
+    const expiresAt = '2026-12-26T00:00:00+08:00'
+    vi.mocked(getBoxEntry).mockResolvedValue({
+      serverTime: '2026-12-25T12:00:00+08:00', endsAt: expiresAt, visible: true,
+      grants: [{ batchId: 'notice1', cardTier: 'medium', remaining: 3, expiresAt }]
+    })
+    const view = mountSidebar()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="grant-notice"]')?.textContent).toContain('3')
+    const later = document.querySelector<HTMLButtonElement>('[data-testid="grant-later"]')
+    later!.click()
+    await nextTick()
+    view.unmount()
+    host?.remove()
+    mountSidebar()
+    await flushPromises()
+    expect(document.querySelector('[data-testid="grant-notice"]')).toBeNull()
+  })
+
   it.each([true, false])('shows an automatic box entry only during its window (enterprise %s)', async (enterprise) => {
     vi.useFakeTimers()
     state.isEnterprise = enterprise

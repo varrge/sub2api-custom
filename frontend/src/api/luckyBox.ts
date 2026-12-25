@@ -77,7 +77,15 @@ export interface BoxDailyFree {
   cardTier: BoxCardTier
 }
 
+export interface BoxTimedGrant {
+  batchId: string
+  cardTier: BoxCardTier
+  remaining: number
+  expiresAt: string
+}
+
 export interface BoxEntry {
+  grants?: BoxTimedGrant[]
   serverTime: string
   startsAt?: string
   endsAt?: string
@@ -85,6 +93,7 @@ export interface BoxEntry {
 }
 
 export interface BoxBootstrap {
+  grants?: BoxTimedGrant[]
   serverTime?: string
   dailyFree?: BoxDailyFree
   campaign: BoxCampaign | null
@@ -96,6 +105,7 @@ export interface BoxBootstrap {
 }
 
 export interface BoxDrawResponse {
+  grants?: BoxTimedGrant[]
   dailyFree?: BoxDailyFree
   draw: BoxDraw
   availableCards: number
@@ -103,6 +113,7 @@ export interface BoxDrawResponse {
 }
 
 export interface BoxDrawRequest {
+  grantBatchId?: string
   freeDay?: string
   requestId: string
   cardTier: BoxCardTier

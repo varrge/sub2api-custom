@@ -225,6 +225,9 @@
     </div>
   </aside>
 
+  <BoxGrantNotice v-if="gifts.length && route.path !== '/activities/box'" :gifts="gifts"
+    @close="dismissGifts" @open="openGiftBox" />
+
   <!-- Mobile Overlay -->
   <transition name="fade">
     <div
@@ -251,6 +254,7 @@ import { FeatureFlags, makeSidebarFlag } from '@/utils/featureFlags'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
 import { useBatchImageAccess, useImageGenerationAccess } from '@/composables/useBatchImageAccess'
 import { useBoxEntry } from '@/composables/useBoxEntry'
+import BoxGrantNotice from '@/components/luckyBox/BoxGrantNotice.vue'
 
 interface NavItem {
   path: string
@@ -745,10 +749,15 @@ const flagRiskControl = makeSidebarFlag(FeatureFlags.riskControl)
 const flagPluginManagement = makeSidebarFlag(FeatureFlags.pluginManagement)
 const flagActivityCampaigns = makeSidebarFlag(FeatureFlags.activityCampaigns)
 const manualBoxEntry = makeSidebarFlag(FeatureFlags.nativeBoxEntry)
-const autoBoxEntry = useBoxEntry(() => {
+const { visible: autoBoxEntry, gifts, dismiss: dismissGifts } = useBoxEntry(() => {
   if (authStore.isSimpleMode || !user.value?.id) return null
   return `${user.value.id}:${authStore.isEnterprise}`
 })
+function openGiftBox() {
+  dismissGifts()
+  closeMobile()
+  void router.push('/activities/box')
+}
 const flagNativeBoxEntry = () => manualBoxEntry() || autoBoxEntry.value
 const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled

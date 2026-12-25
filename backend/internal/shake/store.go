@@ -224,6 +224,14 @@ func (s *Store) SaveConfig(ctx context.Context, id string, cfg Config, expectedV
 			id, raw, version, cfg.StartsAt, cfg.EndsAt); err != nil {
 			return err
 		}
+		if !cfg.EndsAt.Equal(c.Config.EndsAt) {
+			// Fixed deadlines never move when the campaign is extended.
+			if _, err := tx.ExecContext(ctx, `UPDATE shake_grant_batches SET expires_at=$2
+				WHERE campaign_id=$1 AND confirmed_at IS NOT NULL AND revoked_at IS NULL
+				AND plan->>'validity'='campaign' AND send_at<$2`, id, cfg.EndsAt); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, actor, "campaign.config", id, 0, map[string]any{"version": version})
 	})
 	if err != nil {
@@ -290,6 +298,15 @@ func (s *Store) end(ctx context.Context, id, reason string, actor int64, onlyExp
 			return err
 		}
 		expired, _ = res.RowsAffected()
+		// Timed cards live in the batch ledger, not in shake_cards.
+		var timed int64
+		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(sum(b.recipients*b.quantity -
+ (SELECT count(*) FROM shake_draws d WHERE d.grant_batch_id=b.id)),0)
+ FROM shake_grant_batches b WHERE b.campaign_id=$1 AND b.issued_at IS NOT NULL
+ AND b.revoked_at IS NULL AND b.expires_at >= LEAST($2::timestamptz,$3::timestamptz)`, id, s.now(), c.Config.EndsAt).Scan(&timed); err != nil {
+			return err
+		}
+		expired += timed
 		if _, err := tx.ExecContext(ctx, `UPDATE shake_campaigns SET status='ended',ended_at=NOW(),end_reason=$2,updated_at=NOW() WHERE id=$1`, id, reason); err != nil {
 			return err
 		}

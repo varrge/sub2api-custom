@@ -197,6 +197,36 @@ func TestShakeHTTPFlowWithProductionMigrations(t *testing.T) {
 	request("POST", box+"/draws", "enterprise", false, free, 409)
 	require.NoError(t, db.QueryRow(`SELECT balance FROM users WHERE id=3`).Scan(&balance))
 	require.Equal(t, amount, balance)
+	batches := path + "/batches"
+	plan := shake.BatchPlan{Audience: "selected", UserIDs: []int64{1, 3}, CardTier: "medium", Quantity: 2, Validity: "campaign", Reason: "Test batch"}
+	request("POST", batches+"/preview", "user", false, plan, 403)
+	var preview shake.Batch
+	require.NoError(t, json.Unmarshal(request("POST", batches+"/preview", "admin", false, plan, 200), &preview))
+	require.Equal(t, 4, preview.Total)
+	batchPath := batches + "/" + preview.ID
+	request("POST", batchPath+"/confirm", "admin", false, nil, 403)
+	request("POST", batchPath+"/confirm", "admin", true, nil, 200)
+	request("POST", batchPath+"/confirm", "admin", true, nil, 200)
+	var entry shake.EntryWindow
+	require.NoError(t, json.Unmarshal(request("GET", box+"/entry", "enterprise", false, nil, 200), &entry))
+	require.Len(t, entry.Grants, 1)
+	body := map[string]any{"requestId": "enterprise-batch-first", "campaignId": campaign.ID, "cardTier": "medium", "grantBatchId": preview.ID}
+	request("POST", box+"/draws", "enterprise", false, body, 200)
+	request("POST", batchPath+"/revoke", "admin", false, nil, 403)
+	request("POST", batchPath+"/revoke", "admin", true, nil, 200)
+	request("POST", box+"/draws", "enterprise", false, body, 200)
+	body["requestId"] = "enterprise-batch-stale"
+	request("POST", box+"/draws", "enterprise", false, body, 409)
+	var list struct {
+		Items []shake.Batch `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(request("GET", batches, "admin", false, nil, 200), &list))
+	require.Len(t, list.Items, 1)
+	require.Equal(t, 1, list.Items[0].Used)
+	require.Equal(t, "revoked", list.Items[0].Status)
+	require.Equal(t, amount, list.Items[0].PaidUSD)
+	require.NoError(t, db.QueryRow("SELECT balance FROM users WHERE id=3").Scan(&balance))
+	require.Equal(t, 2*amount, balance)
 	request("POST", path+"/end", "admin", true, reason, 200)
 	require.NoError(t, json.Unmarshal(request("GET", box+"/entry", "enterprise", false, nil, 200), &window))
 	require.False(t, window.Visible)

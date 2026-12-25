@@ -88,6 +88,7 @@ type Progress struct {
 }
 
 type Bootstrap struct {
+	Grants               []TimedGrant     `json:"grants,omitempty"`
 	ServerTime           time.Time        `json:"serverTime"`
 	DailyFree            *DailyFreeStatus `json:"dailyFree,omitempty"`
 	Campaign             *UserCampaign    `json:"campaign"`
@@ -99,6 +100,7 @@ type Bootstrap struct {
 }
 
 type DrawResult struct {
+	Grants               []TimedGrant     `json:"grants,omitempty"`
 	DailyFree            *DailyFreeStatus `json:"dailyFree,omitempty"`
 	Draw                 Draw             `json:"draw"`
 	AvailableCards       int              `json:"availableCards"`
@@ -108,6 +110,7 @@ type DrawResult struct {
 }
 
 type Recovery struct {
+	Grants               []TimedGrant     `json:"grants,omitempty"`
 	DailyFree            *DailyFreeStatus `json:"dailyFree,omitempty"`
 	Found                bool             `json:"found"`
 	Draw                 *Draw            `json:"draw"`
@@ -239,7 +242,7 @@ func (s *Store) Bootstrap(ctx context.Context, userID int64) (*Bootstrap, error)
 	}
 	b.Campaign = toUserCampaign(c)
 	b.Prizes = userPrizes(c.Config.Prizes)
-	if b.AvailableCards, b.AvailableCardsByTier, b.DailyFree, err = s.wallet(ctx, s.db, c, userID); err != nil {
+	if b.AvailableCards, b.AvailableCardsByTier, b.DailyFree, b.Grants, err = s.wallet(ctx, s.db, c, userID); err != nil {
 		return nil, err
 	}
 	if b.Draws, err = listDraws(ctx, s.db, `d.campaign_id=$1 AND d.user_id=$2`, 50, c.ID, userID); err != nil {
@@ -356,6 +359,13 @@ func (s *Store) Draw(ctx context.Context, userID int64, requestID, campaignID, t
 // A user who clicked a free draw must never pay with a regular card or use
 // the next day's allowance if another tab spent the last chance first.
 func (s *Store) DrawWithFreeDay(ctx context.Context, userID int64, requestID, campaignID, tier, expectedDay string) (*DrawResult, error) {
+	return s.DrawWithIntent(ctx, userID, requestID, campaignID, tier, expectedDay, "")
+}
+
+func (s *Store) DrawWithIntent(ctx context.Context, userID int64, requestID, campaignID, tier, expectedDay, expectedBatch string) (*DrawResult, error) {
+	if expectedBatch != "" && expectedDay != "" {
+		return nil, ErrInvalid
+	}
 	if !validRequestID(requestID) || !validTier(tier) || campaignID == "" {
 		return nil, ErrInvalid
 	}
@@ -397,9 +407,23 @@ func (s *Store) DrawWithFreeDay(ctx context.Context, userID int64, requestID, ca
 		if expectedDay != "" && (daily == nil || daily.Day != expectedDay || daily.Remaining == 0 || daily.CardTier != tier) {
 			return ErrFreeChanged
 		}
+		grants, err := timedGrants(ctx, tx, c.ID, userID, now)
+		if err != nil {
+			return err
+		}
+		grant := nextGrant(grants, tier, daily, c.Config.EndsAt)
+		if expectedBatch != "" && (grant == nil || grant.BatchID != expectedBatch) {
+			return ErrGrantChanged
+		}
+		if expectedDay != "" && grant != nil {
+			return ErrFreeChanged
+		}
 		var cardID int64
 		var freeDay *string
-		if daily != nil && daily.CardTier == tier && daily.Remaining > 0 {
+		var batchID *string
+		if grant != nil {
+			batchID = &grant.BatchID
+		} else if daily != nil && daily.CardTier == tier && daily.Remaining > 0 {
 			freeDay = &daily.Day
 		} else {
 			err = tx.QueryRowContext(ctx, `SELECT id FROM shake_cards WHERE campaign_id=$1 AND user_id=$2 AND card_tier=$3 AND status='available' AND ($4='personal' OR source='extra_draw')
@@ -421,12 +445,12 @@ func (s *Store) DrawWithFreeDay(ctx context.Context, userID int64, requestID, ca
 			amount = &value
 		}
 		var drawID int64
-		if err := tx.QueryRowContext(ctx, `INSERT INTO shake_draws(request_id,campaign_id,config_version,user_id,card_tier,prize_id,prize_name,prize_type,prize_amount,prize_rarity,free_day)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-			requestID, c.ID, c.ConfigVersion, userID, tier, prize.ID, prize.Name, prize.Type, amount, prize.Rarity, freeDay).Scan(&drawID); err != nil {
+		if err := tx.QueryRowContext(ctx, `INSERT INTO shake_draws(request_id,campaign_id,config_version,user_id,card_tier,prize_id,prize_name,prize_type,prize_amount,prize_rarity,free_day,grant_batch_id)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+			requestID, c.ID, c.ConfigVersion, userID, tier, prize.ID, prize.Name, prize.Type, amount, prize.Rarity, freeDay, batchID).Scan(&drawID); err != nil {
 			return err
 		}
-		if freeDay == nil {
+		if freeDay == nil && batchID == nil {
 			if _, err := tx.ExecContext(ctx, `UPDATE shake_cards SET status='consumed',consumed_at=NOW(),draw_id=$2 WHERE id=$1 AND status='available'`, cardID, drawID); err != nil {
 				return err
 			}
@@ -457,7 +481,7 @@ func (s *Store) DrawWithFreeDay(ctx context.Context, userID int64, requestID, ca
 	if err != nil {
 		return nil, err
 	}
-	if result.AvailableCards, result.AvailableCardsByTier, result.DailyFree, err = s.wallet(ctx, s.db, campaign, userID); err != nil {
+	if result.AvailableCards, result.AvailableCardsByTier, result.DailyFree, result.Grants, err = s.wallet(ctx, s.db, campaign, userID); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -510,11 +534,11 @@ func (s *Store) recoverRequest(ctx context.Context, tx *sql.Tx, userID int64, re
 		if err != nil {
 			return nil, err
 		}
-		total, byTier, free, err := s.wallet(ctx, tx, campaign, userID)
+		total, byTier, free, grants, err := s.wallet(ctx, tx, campaign, userID)
 		if err != nil {
 			return nil, err
 		}
-		return &Recovery{Found: true, Draw: d, AvailableCards: &total, AvailableCardsByTier: byTier, DailyFree: free}, nil
+		return &Recovery{Found: true, Draw: d, AvailableCards: &total, AvailableCardsByTier: byTier, DailyFree: free, Grants: grants}, nil
 	}
 	c, err := s.getCampaign(ctx, tx, campaignID, "FOR SHARE")
 	if err != nil && !errors.Is(err, ErrNotFound) {
@@ -549,9 +573,18 @@ type CampaignStats struct {
 
 func (s *Store) Stats(ctx context.Context, campaignID string) (*CampaignStats, error) {
 	st := &CampaignStats{Cards: []CardTotals{}}
-	rows, err := s.db.QueryContext(ctx, `SELECT card_tier,
-		count(*) FILTER (WHERE status='available'),count(*) FILTER (WHERE status='consumed'),count(*) FILTER (WHERE status='expired')
-		FROM shake_cards WHERE campaign_id=$1 GROUP BY card_tier ORDER BY card_tier`, campaignID)
+	rows, err := s.db.QueryContext(ctx, `WITH totals AS (
+		SELECT card_tier,count(*) FILTER (WHERE status='available') AS available,
+			count(*) FILTER (WHERE status='consumed') AS consumed,count(*) FILTER (WHERE status='expired') AS expired
+		FROM shake_cards WHERE campaign_id=$1 GROUP BY card_tier
+		UNION ALL
+		SELECT b.card_tier,CASE WHEN live THEN unused ELSE 0 END,d.used,CASE WHEN live THEN 0 ELSE unused END
+		FROM shake_grant_batches b JOIN shake_campaigns c ON c.id=b.campaign_id
+		CROSS JOIN LATERAL (SELECT count(*) used FROM shake_draws WHERE grant_batch_id=b.id) d
+		CROSS JOIN LATERAL (SELECT b.recipients*b.quantity-d.used AS unused,
+			b.revoked_at IS NULL AND c.status='active' AND LEAST(c.ends_at,b.expires_at)>$2 AS live) state
+		WHERE b.campaign_id=$1 AND b.issued_at IS NOT NULL
+	) SELECT card_tier,sum(available),sum(consumed),sum(expired) FROM totals GROUP BY card_tier ORDER BY card_tier`, campaignID, s.now())
 	if err != nil {
 		return nil, err
 	}
@@ -567,7 +600,9 @@ func (s *Store) Stats(ctx context.Context, campaignID string) (*CampaignStats, e
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	err = s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (SELECT user_id FROM shake_cards WHERE campaign_id=$1 UNION SELECT user_id FROM shake_draws WHERE campaign_id=$1 AND free_day IS NOT NULL) participants),
+	err = s.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM (SELECT user_id FROM shake_cards WHERE campaign_id=$1
+		UNION SELECT user_id FROM shake_draws WHERE campaign_id=$1 AND free_day IS NOT NULL
+		UNION SELECT r.user_id FROM shake_batch_recipients r JOIN shake_grant_batches b ON b.id=r.batch_id WHERE b.campaign_id=$1) participants),
 		count(*),COALESCE(SUM(prize_amount) FILTER (WHERE prize_type='balance' AND status='delivered'),0)::float8
 		FROM shake_draws WHERE campaign_id=$1`, campaignID).Scan(&st.Users, &st.Draws, &st.BalanceUS)
 	return st, err
@@ -661,7 +696,7 @@ func (s *Store) AdminUser(ctx context.Context, campaignID string, userID int64) 
 		}
 		return nil, err
 	}
-	if u.Total, u.ByTier, _, err = s.wallet(ctx, s.db, c, userID); err != nil {
+	if u.Total, u.ByTier, _, _, err = s.wallet(ctx, s.db, c, userID); err != nil {
 		return nil, err
 	}
 	u.Progress, err = s.progress(ctx, c, userID)

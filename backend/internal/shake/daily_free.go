@@ -25,7 +25,7 @@ func (rule *DailyFreeConfig) allows(account string) bool {
 }
 
 // Existing purchase, usage and leaderboard rewards stay personal-only.
-// Enterprise access is limited to eligible free draws and their extra spins.
+// Enterprise access is limited to free draws, assigned batches and extra spins.
 func participant(ctx context.Context, q rowQueryer, c *Campaign, userID int64, lock bool) (string, error) {
 	query := `SELECT account_type FROM users WHERE id=$1 AND status='active' AND deleted_at IS NULL`
 	if lock {
@@ -39,7 +39,17 @@ func participant(ctx context.Context, q rowQueryer, c *Campaign, userID int64, l
 	if err != nil {
 		return "", err
 	}
-	if account != "personal" && (account != "enterprise" || !c.Config.DailyFree.allows(account)) {
+	if account == "enterprise" && !c.Config.DailyFree.allows(account) {
+		var received bool
+		err = q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM shake_batch_recipients r
+ JOIN shake_grant_batches b ON b.id=r.batch_id WHERE r.user_id=$1 AND b.campaign_id=$2)`, userID, c.ID).Scan(&received)
+		if err != nil {
+			return "", err
+		}
+		if !received {
+			return "", ErrIneligible
+		}
+	} else if account != "personal" && account != "enterprise" {
 		return "", ErrIneligible
 	}
 	return account, nil
@@ -62,22 +72,31 @@ func dailyRemaining(ctx context.Context, q rowQueryer, c *Campaign, userID int64
 	return &DailyFreeStatus{Day: day, Quantity: rule.Quantity, CardTier: rule.CardTier, Remaining: max(0, rule.Quantity-used), ResetsAt: time.Date(today.Year(), today.Month(), today.Day()+1, 0, 0, 0, 0, China)}, nil
 }
 
-func (s *Store) wallet(ctx context.Context, q rowsQueryer, c *Campaign, userID int64) (int, map[string]int, *DailyFreeStatus, error) {
+func (s *Store) wallet(ctx context.Context, q rowsQueryer, c *Campaign, userID int64) (int, map[string]int, *DailyFreeStatus, []TimedGrant, error) {
 	account, err := participant(ctx, q, c, userID, false)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, nil, err
 	}
 	total, tiers, err := countCards(ctx, q, c.ID, userID, account)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, nil, err
 	}
-	free, err := dailyRemaining(ctx, q, c, userID, account, s.now())
+	now := s.now()
+	free, err := dailyRemaining(ctx, q, c, userID, account, now)
 	if err != nil {
-		return 0, nil, nil, err
+		return 0, nil, nil, nil, err
+	}
+	grants, err := timedGrants(ctx, q, c.ID, userID, now)
+	if err != nil {
+		return 0, nil, nil, nil, err
+	}
+	for _, g := range grants {
+		tiers[g.CardTier] += g.Remaining
+		total += g.Remaining
 	}
 	if free != nil {
 		tiers[free.CardTier] += free.Remaining
 		total += free.Remaining
 	}
-	return total, tiers, free, nil
+	return total, tiers, free, grants, nil
 }

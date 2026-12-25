@@ -204,6 +204,36 @@ describe('BoxView', () => {
     expect(view.get('[data-testid="box-open"]').text()).toContain('免费')
   })
 
+  it('protects a timed card on a stale page and never falls through to daily or ordinary draws', async () => {
+    const dailyFree = { day: '2026-10-10', quantity: 1, remaining: 1, cardTier: 'medium' as const, resetsAt: '2026-10-11T00:00:00+08:00' }
+    const gift = { batchId: 'batch-1', cardTier: 'medium' as const, remaining: 2, expiresAt: '2026-10-10T12:30:00+08:00' }
+    bootstrapMock.mockResolvedValueOnce(bootstrapFixture({ grants: [gift], dailyFree }))
+      .mockResolvedValue(bootstrapFixture({ dailyFree }))
+    drawMock.mockRejectedValue({ reason: 'BOX_GRANT_CHANGED' })
+    const view = await mountView()
+    expect(view.get('[data-testid="box-grant"]').text()).toContain('00:30:00')
+    expect(view.get('[data-testid="box-open"]').text()).toContain('限时')
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await flushPromises()
+    expect(drawMock).toHaveBeenCalledTimes(1)
+    expect(drawMock.mock.calls[0][0].grantBatchId).toBe(gift.batchId)
+    expect(drawMock.mock.calls[0][0].freeDay).toBeUndefined()
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(view.find('[data-testid="box-grant"]').exists()).toBe(false)
+    expect(view.get('[data-testid="box-open"]').text()).toContain('免费')
+  })
+
+  it('refreshes the wallet when the first grant expires on an open page', async () => {
+    const gift = { batchId: 'ending', cardTier: 'medium' as const, remaining: 1, expiresAt: '2026-10-10T12:00:02+08:00' }
+    bootstrapMock.mockResolvedValueOnce(bootstrapFixture({ grants: [gift] })).mockResolvedValue(bootstrapFixture())
+    const view = await mountView()
+    expect(view.get('[data-testid="box-tier-medium"]').attributes('aria-pressed')).toBe('true')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(bootstrapMock).toHaveBeenCalledTimes(2)
+    expect(view.find('[data-testid="box-grant"]').exists()).toBe(false)
+    expect(drawMock).not.toHaveBeenCalled()
+  })
+
   it('renders tier counts and selects the highest tier with cards by default', async () => {
     bootstrapMock.mockResolvedValue(bootstrapFixture())
     const view = await mountView()

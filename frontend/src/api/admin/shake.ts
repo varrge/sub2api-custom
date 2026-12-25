@@ -88,6 +88,51 @@ export interface ShakeRewardJob {
 
 const base = '/admin/shake'
 
+export interface BatchPlan {
+  audience: 'all' | 'personal' | 'enterprise' | 'monthly' | 'selected'
+  user_ids?: number[]
+  card_tier: BoxCardTier
+  quantity: number
+  reason: string
+  send_at?: string
+  validity: 'today' | '24h' | 'custom' | 'campaign'
+  expires_at?: string
+}
+
+export interface ShakeBatch {
+  id: string
+  plan: BatchPlan
+  status: 'preview' | 'scheduled' | 'issued' | 'revoked' | 'expired'
+  preview_users: number
+  estimate_usd: number
+  recipients: number
+  total: number
+  used: number
+  available: number
+  paid_usd: number
+  send_at: string
+  expires_at: string
+  issued_at?: string
+}
+
+const batchPath = (id: string) => `${base}/campaigns/${encodeURIComponent(id)}/batches`
+
+export async function listBatches(id: string): Promise<ShakeBatch[]> {
+  return (await apiClient.get<{ items: ShakeBatch[] }>(batchPath(id))).data.items
+}
+
+export async function previewBatch(id: string, plan: BatchPlan): Promise<ShakeBatch> {
+  return (await apiClient.post<ShakeBatch>(batchPath(id) + '/preview', plan)).data
+}
+
+export async function confirmBatch(id: string, batchId: string): Promise<void> {
+  await apiClient.post(`${batchPath(id)}/${encodeURIComponent(batchId)}/confirm`, {})
+}
+
+export async function revokeBatch(id: string, batchId: string): Promise<void> {
+  await apiClient.post(`${batchPath(id)}/${encodeURIComponent(batchId)}/revoke`, {})
+}
+
 export async function listCampaigns(): Promise<ShakeCampaign[]> {
   const { data } = await apiClient.get<{ items: ShakeCampaign[] }>(`${base}/campaigns`)
   return data.items

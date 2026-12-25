@@ -98,6 +98,8 @@ func shakeResult(c *gin.Context, value any, err error) {
 		response.BadRequest(c, pick("请求参数无效"))
 	case errors.Is(err, shake.ErrFreeChanged):
 		response.ErrorWithDetails(c, http.StatusConflict, "今日免费次数已变化，未扣除开箱卡", "BOX_FREE_CHANGED", nil)
+	case errors.Is(err, shake.ErrGrantChanged):
+		response.ErrorWithDetails(c, http.StatusConflict, "补发卡已变化，未消耗其他卡片", "BOX_GRANT_CHANGED", nil)
 	case errors.Is(err, shake.ErrNoCard):
 		response.Error(c, http.StatusConflict, "没有可用的该级抽奖卡")
 	case errors.Is(err, shake.ErrClosed):
@@ -153,7 +155,7 @@ func (h *ShakeHandler) Entry(c *gin.Context) {
 		return
 	}
 	subject, _ := middleware.GetAuthSubjectFromContext(c)
-	window, err := h.store.Entry(c.Request.Context(), subject.AccountType)
+	window, err := h.store.EntryForUser(c.Request.Context(), subject.AccountType, subject.UserID)
 	shakeResult(c, window, err)
 }
 
@@ -167,10 +169,11 @@ func (h *ShakeHandler) Bootstrap(c *gin.Context) {
 }
 
 type shakeDrawRequest struct {
-	FreeDay    string `json:"freeDay,omitempty"`
-	RequestID  string `json:"requestId"`
-	CardTier   string `json:"cardTier"`
-	CampaignID string `json:"campaignId"`
+	GrantBatchID string `json:"grantBatchId,omitempty"`
+	FreeDay      string `json:"freeDay,omitempty"`
+	RequestID    string `json:"requestId"`
+	CardTier     string `json:"cardTier"`
+	CampaignID   string `json:"campaignId"`
 }
 
 func (h *ShakeHandler) Draw(c *gin.Context) {
@@ -182,7 +185,7 @@ func (h *ShakeHandler) Draw(c *gin.Context) {
 	if !shakeJSON(c, &req, 2048) {
 		return
 	}
-	result, err := h.store.DrawWithFreeDay(c.Request.Context(), userID, req.RequestID, req.CampaignID, req.CardTier, req.FreeDay)
+	result, err := h.store.DrawWithIntent(c.Request.Context(), userID, req.RequestID, req.CampaignID, req.CardTier, req.FreeDay, req.GrantBatchID)
 	if err == nil && result.BalanceCredited {
 		h.invalidateBalance(c.Request.Context(), userID)
 	}
@@ -288,6 +291,30 @@ func (h *ShakeHandler) AdminGrant(c *gin.Context) {
 	}
 	n, err := h.store.GrantManual(c.Request.Context(), c.Param("id"), req.UserID, req.CardTier, req.Quantity, req.Reason, shakeActor(c))
 	shakeResult(c, gin.H{"granted": n}, err)
+}
+
+func (h *ShakeHandler) AdminBatches(c *gin.Context) {
+	items, err := h.store.Batches(c.Request.Context(), c.Param("id"))
+	shakeResult(c, gin.H{"items": items}, err)
+}
+
+func (h *ShakeHandler) AdminPreviewBatch(c *gin.Context) {
+	var plan shake.BatchPlan
+	if !shakeJSON(c, &plan, 32*1024) {
+		return
+	}
+	b, err := h.store.PreviewBatch(c.Request.Context(), c.Param("id"), plan, shakeActor(c))
+	shakeResult(c, b, err)
+}
+
+func (h *ShakeHandler) AdminConfirmBatch(c *gin.Context) {
+	err := h.store.ConfirmBatch(c.Request.Context(), c.Param("id"), c.Param("batch"), shakeActor(c))
+	shakeResult(c, gin.H{"id": c.Param("batch")}, err)
+}
+
+func (h *ShakeHandler) AdminRevokeBatch(c *gin.Context) {
+	err := h.store.RevokeBatch(c.Request.Context(), c.Param("id"), c.Param("batch"), shakeActor(c))
+	shakeResult(c, gin.H{"id": c.Param("batch")}, err)
 }
 
 func (h *ShakeHandler) AdminUser(c *gin.Context) {

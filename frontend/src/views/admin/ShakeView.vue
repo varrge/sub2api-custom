@@ -49,6 +49,9 @@
           </div>
         </dl>
 
+        <ShakeBatchPanel v-if="selected.campaign.stored_status !== 'draft'" :key="selected.campaign.id"
+          :campaign="selected.campaign" :step-up="stepUp" @error="showError" @changed="onBatchChange" />
+
         <form v-if="selected.campaign.status !== 'ended' && selected.campaign.stored_status !== 'draft'" class="grid gap-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-800 sm:grid-cols-6" data-testid="shake-grant" @submit.prevent="grant">
           <h3 class="text-sm font-semibold sm:col-span-6">{{ t('shakeAdmin.grantTitle') }}</h3>
           <input v-model.number="grantForm.user_id" type="number" min="1" class="input" :placeholder="t('shakeAdmin.userId')" required />
@@ -165,6 +168,7 @@ import Icon from '@/components/icons/Icon.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import ShakeCampaignEditor from '@/components/admin/shake/ShakeCampaignEditor.vue'
+import ShakeBatchPanel from '@/components/admin/shake/ShakeBatchPanel.vue'
 import * as api from '@/api/admin/shake'
 import type { ShakeCampaign, ShakeConfig, ShakeRewardJob, ShakeStats, ShakeUserCards } from '@/api/admin/shake'
 import type { BoxCardTier, BoxDraw } from '@/api/luckyBox'
@@ -303,6 +307,11 @@ const confirmVoid = async () => {
   await act(() => api.voidDraw(target.id, reason.value), 'voided')
   voidTarget.value = null
   reason.value = ''
+}
+
+function onBatchChange(message: string) {
+  appStore.showSuccess(message)
+  void load()
 }
 
 const grant = async () => {

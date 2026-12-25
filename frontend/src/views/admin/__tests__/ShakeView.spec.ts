@@ -9,6 +9,10 @@ vi.mock('@/api/admin/shake', () => ({
   getCampaign: vi.fn(),
   listDraws: vi.fn(),
   grantCards: vi.fn(),
+  listBatches: vi.fn(),
+  previewBatch: vi.fn(),
+  confirmBatch: vi.fn(),
+  revokeBatch: vi.fn(),
   activateCampaign: vi.fn(),
 }))
 
@@ -54,7 +58,9 @@ const campaign: api.ShakeCampaign = {
 
 const mountView = async () => {
   const wrapper = mount(ShakeView, {
-    global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true, BaseDialog: true, TotpStepUpDialog: true, ShakeCampaignEditor: true } }
+    global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, Icon: true,
+      BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' },
+      TotpStepUpDialog: true, ShakeCampaignEditor: true } }
   })
   await flushPromises()
   return wrapper
@@ -67,6 +73,7 @@ describe('ShakeView', () => {
     vi.mocked(api.listRewardJobs).mockResolvedValue([])
     vi.mocked(api.getCampaign).mockResolvedValue({ campaign, stats: { cards: [], users: 0, draws: 0, balance_paid: 0 } })
     vi.mocked(api.listDraws).mockResolvedValue([])
+    vi.mocked(api.listBatches).mockResolvedValue([])
   })
 
   it('lists campaigns with their copyable ID', async () => {
@@ -75,6 +82,40 @@ describe('ShakeView', () => {
     expect(row.text()).toContain('双十一')
     expect(row.text()).toContain('shake-abc')
     expect(row.text()).toContain('shakeAdmin.status_active')
+  })
+
+  it('previews an audience, confirms the same batch across step-up and revokes unused cards', async () => {
+    const view = await mountView()
+    await view.get('[data-testid="shake-campaign-shake-abc"] button').trigger('click')
+    await flushPromises()
+    const plan = { audience: 'all', card_tier: 'medium', quantity: 3, validity: 'today', reason: 'Site bonus' } as const
+    const preview = { id: 'batch1', plan, preview_users: 40, total: 120, recipients: 0, estimate_usd: 48,
+      used: 0, available: 0, paid_usd: 0, send_at: campaign.config.starts_at, expires_at: campaign.config.ends_at, status: 'preview' as const }
+    vi.mocked(api.previewBatch).mockResolvedValue(preview)
+    vi.mocked(api.confirmBatch).mockRejectedValueOnce({ code: 'STEP_UP_REQUIRED' }).mockResolvedValue(undefined)
+    await view.get('[data-testid="new-batch"]').trigger('click')
+    await view.get('[data-testid="batch-audience"]').setValue('all')
+    await view.get('[data-testid="batch-tier"]').setValue('medium')
+    await view.get('[data-testid="batch-quantity"]').setValue('3')
+    await view.get('[data-testid="batch-reason"]').setValue('Site bonus')
+    await view.get('[data-testid="preview-batch"]').trigger('click')
+    await flushPromises()
+    expect(api.previewBatch).toHaveBeenCalledWith(campaign.id, plan)
+    expect(api.confirmBatch).not.toHaveBeenCalled()
+    expect(view.get('[data-testid="batch-summary"]').text()).toContain('120')
+    expect(view.get('[data-testid="batch-summary"]').text()).toContain('48.00')
+    vi.mocked(api.listBatches).mockResolvedValue([{ ...preview, status: 'issued', recipients: 40, available: 118, used: 2 }])
+    await view.get('[data-testid="confirm-batch"]').trigger('click')
+    await flushPromises()
+    expect(prompt).toHaveBeenCalledOnce()
+    expect(api.confirmBatch).toHaveBeenCalledTimes(2)
+    expect(api.confirmBatch).toHaveBeenLastCalledWith(campaign.id, 'batch1')
+    await view.get('[data-testid="revoke-batch"]').trigger('click')
+    expect(api.revokeBatch).not.toHaveBeenCalled()
+    await view.get('[data-testid="confirm-revoke"]').trigger('click')
+    await flushPromises()
+    expect(api.revokeBatch).toHaveBeenCalledWith(campaign.id, 'batch1')
+    view.unmount()
   })
 
   it('retries a manual grant once after TOTP step-up', async () => {

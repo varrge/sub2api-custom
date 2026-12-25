@@ -48,7 +48,7 @@ func newTestStore(t *testing.T) (*Store, *sql.DB, *time.Time) {
 	})
 	_, err = db.Exec(`
 		CREATE TABLE users(id BIGSERIAL PRIMARY KEY,email TEXT NOT NULL DEFAULT '',account_type TEXT NOT NULL DEFAULT 'personal',
-			status TEXT NOT NULL DEFAULT 'active',balance NUMERIC(20,8) NOT NULL DEFAULT 0,updated_at TIMESTAMPTZ,deleted_at TIMESTAMPTZ);
+			status TEXT NOT NULL DEFAULT 'active',balance NUMERIC(20,8) NOT NULL DEFAULT 0,created_at TIMESTAMPTZ NOT NULL DEFAULT '2026-01-01',updated_at TIMESTAMPTZ,deleted_at TIMESTAMPTZ);
 		CREATE TABLE groups(id BIGINT PRIMARY KEY,name TEXT NOT NULL);
 		CREATE TABLE redeem_codes(id BIGSERIAL PRIMARY KEY,code VARCHAR(32) NOT NULL UNIQUE,type VARCHAR(20) NOT NULL,value NUMERIC(20,8) NOT NULL,
 			status VARCHAR(20) NOT NULL,used_by BIGINT,used_at TIMESTAMPTZ,notes TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
@@ -57,6 +57,7 @@ func newTestStore(t *testing.T) (*Store, *sql.DB, *time.Time) {
 		CREATE TABLE usage_logs(id BIGSERIAL PRIMARY KEY,user_id BIGINT NOT NULL,api_key_id BIGINT NOT NULL DEFAULT 1,request_id VARCHAR(64),
 			group_id BIGINT,subscription_id BIGINT,billing_type SMALLINT NOT NULL DEFAULT 0,actual_cost NUMERIC(20,10) NOT NULL,created_at TIMESTAMPTZ NOT NULL);
 		CREATE TABLE month_card_billing_pending(request_id VARCHAR(200),api_key_id BIGINT);
+		CREATE TABLE month_card_cards(user_id BIGINT,order_id BIGINT,status TEXT,starts_at TIMESTAMPTZ,expires_at TIMESTAMPTZ,paused_us BIGINT DEFAULT 0,deleted_at TIMESTAMPTZ);
 		INSERT INTO users(id,email) VALUES(1,'a@x'),(2,'b@x'),(3,'c@x');
 		UPDATE users SET account_type='enterprise' WHERE id=3;
 		INSERT INTO groups VALUES(10,'Claude'),(20,'GPT');`)
@@ -66,6 +67,10 @@ func newTestStore(t *testing.T) (*Store, *sql.DB, *time.Time) {
 	_, err = db.Exec(string(raw))
 	require.NoError(t, err)
 	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "282_shake_daily_free.sql"))
+	require.NoError(t, err)
+	_, err = db.Exec(string(raw))
+	require.NoError(t, err)
+	raw, err = os.ReadFile(filepath.Join("..", "..", "migrations", "283_shake_grant_batches.sql"))
 	require.NoError(t, err)
 	_, err = db.Exec(string(raw))
 	require.NoError(t, err)

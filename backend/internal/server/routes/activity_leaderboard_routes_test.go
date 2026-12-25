@@ -41,6 +41,10 @@ func TestActivityLeaderboardSettingsRoutesRequireAdminAuthentication(t *testing.
 		{http.MethodPost, "/api/v1/admin/shake/campaigns"},
 		{http.MethodPut, "/api/v1/admin/shake/campaigns/x"},
 		{http.MethodPost, "/api/v1/admin/shake/campaigns/x/grants"},
+		{http.MethodGet, "/api/v1/admin/shake/campaigns/x/batches"},
+		{http.MethodPost, "/api/v1/admin/shake/campaigns/x/batches/preview"},
+		{http.MethodPost, "/api/v1/admin/shake/campaigns/x/batches/y/confirm"},
+		{http.MethodPost, "/api/v1/admin/shake/campaigns/x/batches/y/revoke"},
 		{http.MethodPost, "/api/v1/admin/shake/draws/1/void"},
 		{http.MethodPost, "/api/v1/admin/shake/reward-jobs"},
 	} {

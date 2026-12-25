@@ -41,6 +41,9 @@ func (s *Store) StartWorker(interval time.Duration, src LeaderboardSource) (stop
 const fullSyncEvery = 5
 
 func (s *Store) runOnce(ctx context.Context, src LeaderboardSource, fullSync bool) {
+	if err := s.RunDueBatches(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("shake batch delivery failed; will retry", "error", err)
+	}
 	if fullSync {
 		if _, err := s.SyncAll(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("shake card issuance failed; will retry", "error", err)

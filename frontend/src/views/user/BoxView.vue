@@ -60,7 +60,7 @@
               {{ t('luckyBox.deadline', { time: formatDateTime(campaign.endAt) }) }}
             </p>
             <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-              {{ t(dailyFree ? 'luckyBox.totalAvailable' : 'luckyBox.myCards') }}:
+              {{ t(dailyFree || grants.length ? 'luckyBox.totalAvailable' : 'luckyBox.myCards') }}:
               <span class="font-semibold text-amber-600 dark:text-amber-400">{{ availableCards }}</span>
             </p>
           </div>
@@ -72,6 +72,19 @@
             <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ t('luckyBox.dailyHint') }}</p>
           </div>
           <strong class="shrink-0 tabular-nums" aria-live="polite">{{ dailyFree.remaining }} / {{ dailyFree.quantity }}</strong>
+        </section>
+
+        <section v-if="grants.length" class="space-y-2">
+          <h2 class="flex items-center gap-2 text-sm font-semibold"><Icon name="gift" size="sm" />{{ t('luckyBox.timedTitle') }}</h2>
+          <div class="divide-y divide-emerald-200 rounded-lg bg-emerald-50 px-4 text-emerald-900 dark:divide-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-100">
+            <div v-for="gift in grants" :key="gift.batchId" data-testid="box-grant" class="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div>
+                <strong class="text-sm">{{ tierName(gift.cardTier) }} × {{ gift.remaining }}</strong>
+                <p class="text-xs">{{ t('luckyBox.timedDeadline', { time: formatDateTime(gift.expiresAt) }) }}</p>
+              </div>
+              <time class="font-mono font-semibold tabular-nums" :datetime="gift.expiresAt">{{ countdown(gift.expiresAt) }}</time>
+            </div>
+          </div>
         </section>
 
         <BoxReel
@@ -123,7 +136,7 @@
               ></path>
             </svg>
             <Icon v-else name="cube" size="md" class="mr-2" />
-            {{ drawPending ? t('luckyBox.opening') : t(usingFree ? 'luckyBox.openFree' : 'luckyBox.open') }}
+            {{ drawPending ? t('luckyBox.opening') : t(usingGrant ? 'luckyBox.openTimed' : usingFree ? 'luckyBox.openFree' : 'luckyBox.open') }}
           </button>
           <p v-if="selectedTierCount <= 0" class="mt-2 text-xs text-gray-500 dark:text-dark-400">
             {{ t('luckyBox.noCards') }}
@@ -373,7 +386,16 @@ const draws = ref<BoxDraw[]>([])
 
 const selectedTier = ref<BoxCardTier>('low')
 const dailyFree = computed(() => bootstrap.value?.dailyFree)
-const usingFree = computed(() => dailyFree.value?.cardTier === selectedTier.value && dailyFree.value.remaining > 0)
+const grants = computed(() => bootstrap.value?.grants ?? [])
+const dailyDeadline = computed(() => dailyFree.value?.remaining && campaign.value
+  ? Math.min(Date.parse(dailyFree.value.resetsAt), Date.parse(campaign.value.endAt))
+  : Infinity)
+// Batches are sorted by the server. At a tie the daily draw wins.
+const usingGrant = computed(() => {
+  const gift = grants.value.find(g => g.cardTier === selectedTier.value)
+  return gift && (dailyFree.value?.cardTier !== selectedTier.value || Date.parse(gift.expiresAt) < dailyDeadline.value) ? gift : undefined
+})
+const usingFree = computed(() => !usingGrant.value && dailyFree.value?.cardTier === selectedTier.value && dailyFree.value.remaining > 0)
 const reel = ref<InstanceType<typeof BoxReel>>()
 
 const TIER_ICONS: Record<BoxCardTier, 'sparkles' | 'fire' | 'trophy'> = {
@@ -409,6 +431,10 @@ const tierButtonClass = (tier: BoxCardTier) =>
 const now = ref(Date.now())
 let serverOffset = 0
 const serverNow = () => Date.now() + serverOffset
+function countdown(expires: string) {
+  const s = Math.max(0, Math.ceil((Date.parse(expires) - now.value) / 1000))
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map(v => String(v).padStart(2, '0')).join(':')
+}
 const campaignPhase = computed<'upcoming' | 'active' | 'ended'>(() => {
   const c = campaign.value
   if (!c) return 'ended'
@@ -448,8 +474,8 @@ interface StoredPendingDraw extends BoxDrawRequest {
   userId: string
 }
 
-const pendingPayload = ({ requestId, campaignId, cardTier, freeDay }: StoredPendingDraw): BoxDrawRequest =>
-  ({ requestId, campaignId, cardTier, ...(freeDay ? { freeDay } : {}) })
+const pendingPayload = ({ requestId, campaignId, cardTier, freeDay, grantBatchId }: StoredPendingDraw): BoxDrawRequest =>
+  ({ requestId, campaignId, cardTier, ...(freeDay ? { freeDay } : {}), ...(grantBatchId ? { grantBatchId } : {}) })
 
 const readStoredPending = (uid: string): StoredPendingDraw | null => {
   try {
@@ -532,7 +558,10 @@ const upsertDraw = (draw: BoxDraw) => {
 }
 
 const applyDrawResponse = (response: BoxDrawResponse) => {
-  if (bootstrap.value) bootstrap.value.dailyFree = response.dailyFree
+  if (bootstrap.value) {
+    bootstrap.value.dailyFree = response.dailyFree
+    bootstrap.value.grants = response.grants
+  }
   availableCards.value = response.availableCards
   availableCardsByTier.value = response.availableCardsByTier
   upsertDraw(response.draw)
@@ -587,7 +616,9 @@ const fetchBootstrap = async () => {
     availableCardsByTier.value =
       data.availableCardsByTier ?? { low: data.availableCards, medium: 0, high: 0 }
     draws.value = data.draws
-    selectedTier.value = data.dailyFree?.remaining ? data.dailyFree.cardTier : pickDefaultTier(availableCardsByTier.value)
+    const first = grants.value[0]
+    selectedTier.value = first && Date.parse(first.expiresAt) < dailyDeadline.value
+      ? first.cardTier : data.dailyFree?.remaining ? data.dailyFree.cardTier : pickDefaultTier(availableCardsByTier.value)
     recoverPendingDraw()
   } catch (error) {
     if (signal.aborted) return
@@ -662,10 +693,11 @@ const sendDraw = async (payload: BoxDrawRequest, recovery = false) => {
     showResultPopup.value = !recovery && response.draw.status !== 'voided'
   } catch (error) {
     if (signal.aborted || userId.value !== uid) return
-    if ((error as { reason?: string })?.reason === 'BOX_FREE_CHANGED') {
+    const reason = (error as { reason?: string })?.reason
+    if (reason === 'BOX_FREE_CHANGED' || reason === 'BOX_GRANT_CHANGED') {
       clearStoredPending(uid, payload.requestId)
       pendingRequest.value = null
-      drawNotice.value = t('luckyBox.freeChanged')
+      drawNotice.value = t(reason === 'BOX_GRANT_CHANGED' ? 'luckyBox.grantChanged' : 'luckyBox.freeChanged')
       drawPending.value = false
       await fetchBootstrap()
       return
@@ -696,6 +728,7 @@ const startDraw = () => {
   }
   const payload = {
     requestId: `box-${crypto.randomUUID()}`, cardTier: selectedTier.value, campaignId,
+    ...(usingGrant.value ? { grantBatchId: usingGrant.value.batchId } : {}),
     ...(usingFree.value ? { freeDay: dailyFree.value?.day } : {}),
   }
   if (!writeStoredPending({ userId: uid, ...payload })) {
@@ -750,7 +783,8 @@ onMounted(() => {
     if (!c || loading.value || drawPending.value || loadError.value || now.value >= Date.parse(c.endAt)) return
     const reachedStart = campaignPhase.value === 'upcoming' && now.value >= Date.parse(c.startAt)
     const resetDue = dailyFree.value && now.value >= Date.parse(dailyFree.value.resetsAt)
-    if (reachedStart || resetDue) void fetchBootstrap()
+    const grantExpired = grants.value[0] && now.value >= Date.parse(grants.value[0].expiresAt)
+    if (reachedStart || resetDue || grantExpired) void fetchBootstrap()
   }, 1000)
 })
 

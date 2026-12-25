@@ -16,13 +16,14 @@ import (
 )
 
 var (
-	ErrNotFound    = errors.New("shake: not found")
-	ErrInvalid     = errors.New("shake: invalid input")
-	ErrConflict    = errors.New("shake: state conflict")
-	ErrClosed      = errors.New("shake: campaign not open")
-	ErrNoCard      = errors.New("shake: no card available")
-	ErrFreeChanged = errors.New("shake: daily chance changed")
-	ErrIneligible  = errors.New("shake: account not eligible")
+	ErrNotFound     = errors.New("shake: not found")
+	ErrInvalid      = errors.New("shake: invalid input")
+	ErrConflict     = errors.New("shake: state conflict")
+	ErrClosed       = errors.New("shake: campaign not open")
+	ErrNoCard       = errors.New("shake: no card available")
+	ErrFreeChanged  = errors.New("shake: daily chance changed")
+	ErrGrantChanged = errors.New("shake: timed grant changed")
+	ErrIneligible   = errors.New("shake: account not eligible")
 )
 
 var China = time.FixedZone("Asia/Shanghai", 8*60*60)

@@ -654,4 +654,28 @@ describe('BoxView', () => {
     const view = await mountView()
     expect(view.find('[data-testid="box-rules"]').exists()).toBe(false)
   })
+
+  it('supports quick replay from the reveal dialog when remaining cards exist', async () => {
+    bootstrapMock.mockResolvedValue(bootstrapFixture())
+    drawMock
+      .mockImplementationOnce(async (request) => drawResponse(drawFixture({ id: 'd-first', requestId: request.requestId }), 1))
+      .mockImplementationOnce(async (request) => drawResponse(drawFixture({ id: 'd-second', requestId: request.requestId }), 0))
+    const view = await mountView()
+
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+
+    const againBtn = document.querySelector<HTMLButtonElement>('[data-testid="box-reveal-again"]')
+    expect(againBtn).not.toBeNull()
+    againBtn!.click()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+
+    expect(drawMock).toHaveBeenCalledTimes(2)
+    expect(view.get('[data-testid="box-tier-high"]').text()).toContain('0')
+    expect(document.querySelector('[data-testid="box-reveal-again"]')).toBeNull()
+  })
 })

@@ -1,170 +1,977 @@
 <template>
-  <section class="box-reel" :class="{ 'is-running': running, 'is-revealed': revealed }" :aria-busy="running || waiting">
-    <div class="box-reel__bar">
-      <p class="box-reel__status" aria-live="polite">
-        {{ running ? t('luckyBox.reelRolling') : waiting ? t('luckyBox.reelLocking') : '\u00a0' }}
-      </p>
-      <label class="box-reel__sound">
-        <input type="checkbox" :checked="soundEnabled" data-testid="box-reel-sound" @change="toggleSound" />
-        <span>{{ t('luckyBox.reelSound') }}</span>
-      </label>
-    </div>
-    <div ref="viewportRef" class="box-reel__viewport" data-testid="box-reel-viewport">
-      <div class="box-reel__marker" data-testid="box-reel-marker" aria-hidden="true"></div>
-      <div ref="trackRef" class="box-reel__track" data-testid="box-reel-track" :style="trackStyle" aria-hidden="true">
-        <article
-          v-for="(item, index) in items"
-          :key="index"
-          class="box-reel__item"
-          data-testid="box-reel-item"
-          :data-rarity="item.prize.rarity"
-          :data-target-prize="item.target ? '' : undefined"
-          :class="{ 'is-winner': revealed && item.target }"
-        >
-          <span class="box-reel__item-badge">{{ rarityLabel(item.prize.rarity) }}</span>
-          <div class="box-reel__item-media">
-            <img
-              v-if="imageUrl(item.prize)"
-              :src="imageUrl(item.prize)"
-              alt=""
-              referrerpolicy="no-referrer"
-              class="box-reel__item-img"
-              @error="iconFailed"
+  <section
+    ref="stageRef"
+    class="macropad-stage"
+    :class="{ 'is-running': running, 'is-revealed': revealed }"
+    :data-tier="tier"
+    :aria-busy="running || waiting"
+  >
+    <canvas ref="fxCanvasRef" class="macropad-fx" aria-hidden="true"></canvas>
+
+    <div class="macropad-chassis">
+      <div class="macropad-sheen" aria-hidden="true"></div>
+
+      <!-- Top Hardware Status Strip -->
+      <div class="macropad-bar">
+        <div class="macropad-status" aria-live="polite">
+          <span class="macropad-led" :class="{ 'is-pulsing': running || waiting }"></span>
+          <span class="macropad-status-text">
+            {{
+              running
+                ? t('luckyBox.reelChasing')
+                : waiting
+                  ? t('luckyBox.reelLocking')
+                  : t('luckyBox.deckReady')
+            }}
+          </span>
+        </div>
+
+        <label class="macropad-sound" :class="{ 'is-on': soundEnabled }">
+          <input
+            type="checkbox"
+            class="sr-only"
+            :checked="soundEnabled"
+            data-testid="box-reel-sound"
+            @change="toggleSound"
+          />
+          <svg
+            v-if="soundEnabled"
+            class="h-3.5 w-3.5 shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M19.1 5.6a9 9 0 010 12.8M16.5 8.3a5.25 5.25 0 010 7.4M6.75 8.25L11.5 3.5a.75.75 0 011.25.55v15.9a.75.75 0 01-1.25.55l-4.75-4.75H4.5A1.5 1.5 0 013 14.25v-4.5a1.5 1.5 0 011.5-1.5h2.25z"
             />
-            <span v-else-if="iconText(item.prize)" class="box-reel__item-glyph">{{ iconText(item.prize) }}</span>
-            <span v-else-if="item.prize.type === 'balance' && item.prize.amount !== null" class="box-reel__item-amount">
-              <span class="box-reel__item-currency">$</span>{{ item.prize.amount.toFixed(2) }}
-            </span>
-            <Icon v-else :name="prizeIcon(item.prize)" size="xl" class="box-reel__item-icon" />
+          </svg>
+          <svg
+            v-else
+            class="h-3.5 w-3.5 shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M17.25 9.75L21.75 14.25M21.75 9.75L17.25 14.25M6.75 8.25L11.5 3.5a.75.75 0 011.25.55v15.9a.75.75 0 01-1.25.55l-4.75-4.75H4.5A1.5 1.5 0 013 14.25v-4.5a1.5 1.5 0 011.5-1.5h2.25z"
+            />
+          </svg>
+          <span>{{ soundEnabled ? t('luckyBox.soundOn') : t('luckyBox.soundOff') }}</span>
+        </label>
+      </div>
+
+      <!-- 3x3 Translucent Keycap Matrix -->
+      <div
+        ref="gridRef"
+        class="macropad-grid"
+        data-testid="box-reel-viewport"
+      >
+        <template v-for="cell in gridCells" :key="cell.gridIndex">
+          <!-- Center Slot (Index 4): Launch Keycap -->
+          <div v-if="cell.isCenter" class="macropad-center-cell" data-testid="box-reel-marker">
+            <slot
+              name="center"
+              :running="running"
+              :waiting="waiting"
+              :pressed="launchPressed"
+            >
+              <div class="macropad-center-fallback">
+                <span class="macropad-center-dot"></span>
+                <span>{{ running ? t('luckyBox.reelChasing') : t('luckyBox.open') }}</span>
+              </div>
+            </slot>
           </div>
-          <div class="box-reel__item-copy">
-            <strong class="box-reel__item-name" :title="item.prize.name">{{ item.prize.name }}</strong>
-            <span class="box-reel__item-rarity">{{ rarityLabel(item.prize.rarity) }}</span>
-          </div>
-        </article>
+
+          <!-- Perimeter Keycap Slot -->
+          <article
+            v-else-if="cell.slot"
+            :ref="(el) => setSlotRef(cell.slot!.slotIndex, el as HTMLElement | null)"
+            class="macropad-keycap"
+            data-testid="box-reel-item"
+            :data-slot="cell.slot.slotIndex"
+            :data-rarity="cell.slot.prize.rarity"
+            :data-target-prize="cell.slot.target ? '' : undefined"
+            :class="keycapClasses(cell.slot)"
+          >
+            <div class="macropad-keycap-head">
+              <span class="macropad-keycap-rarity">
+                <span class="macropad-keycap-dot"></span>
+                {{ rarityLabel(cell.slot.prize.rarity) }}
+              </span>
+              <span v-if="slotProbability(cell.slot.prize) !== null" class="macropad-keycap-prob">
+                {{ slotProbability(cell.slot.prize)!.toFixed(1) }}%
+              </span>
+            </div>
+
+            <div class="macropad-keycap-media">
+              <img
+                v-if="imageUrl(cell.slot.prize)"
+                :src="imageUrl(cell.slot.prize)"
+                alt=""
+                referrerpolicy="no-referrer"
+                class="macropad-keycap-img"
+                @error="iconFailed"
+              />
+              <span v-else-if="iconText(cell.slot.prize)" class="macropad-keycap-glyph">
+                {{ iconText(cell.slot.prize) }}
+              </span>
+              <span
+                v-else-if="cell.slot.prize.type === 'balance' && cell.slot.prize.amount !== null"
+                class="macropad-keycap-amount"
+              >
+                <span class="macropad-keycap-currency">$</span>{{ formatAmount(cell.slot.prize.amount) }}
+              </span>
+              <Icon v-else :name="prizeIcon(cell.slot.prize)" size="lg" class="macropad-keycap-icon" />
+            </div>
+
+            <strong class="box-reel__item-name macropad-keycap-name" :title="cell.slot.prize.name">
+              {{ cell.slot.prize.name }}
+            </strong>
+          </article>
+
+          <!-- Empty placeholder when campaign has no prizes configured -->
+          <div v-else class="macropad-keycap macropad-keycap--empty" aria-hidden="true"></div>
+        </template>
+      </div>
+
+      <!-- Integrated Bottom Tier Rocker Trough -->
+      <div v-if="$slots.dock" class="macropad-dock">
+        <slot name="dock" />
       </div>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BoxCardTier, BoxPrize, BoxRarity } from '@/api/luckyBox'
 import Icon from '@/components/icons/Icon.vue'
-import { useBoxReel, type ReelPrize } from '@/composables/useBoxReel'
+import {
+  MATRIX_RING_GRID_INDICES,
+  useBoxReel,
+  type MatrixSlot,
+  type ReelPrize,
+} from '@/composables/useBoxReel'
 
-const props = defineProps<{ prizes: BoxPrize[]; tier: BoxCardTier; waiting: boolean }>()
+const props = defineProps<{
+  prizes: BoxPrize[]
+  tier: BoxCardTier
+  waiting: boolean
+}>()
+
 const { t } = useI18n()
+
 const {
-  viewportRef, trackRef, items, running, revealed, soundEnabled, trackStyle, play, prepareSound, toggleSound,
-} = useBoxReel(() => props.prizes, () => props.tier)
+  slots,
+  running,
+  revealed,
+  soundEnabled,
+  activeSlot,
+  trailSlots,
+  compressedSlots,
+  winnerSlot,
+  launchPressed,
+  play,
+  prepareSound,
+  toggleSound,
+  playTierClick,
+  onCelebrate,
+} = useBoxReel(
+  () => props.prizes,
+  () => props.tier
+)
+
+const stageRef = ref<HTMLElement>()
+const gridRef = ref<HTMLElement>()
+const fxCanvasRef = ref<HTMLCanvasElement>()
+const slotElements = new Map<number, HTMLElement>()
 const failedImages = ref(new Set<string>())
+
+const setSlotRef = (slotIndex: number, el: HTMLElement | null) => {
+  if (el) slotElements.set(slotIndex, el)
+  else slotElements.delete(slotIndex)
+}
+
+const gridCells = computed(() =>
+  Array.from({ length: 9 }, (_, gridIndex) => {
+    if (gridIndex === 4) {
+      return { gridIndex, isCenter: true, slot: null as MatrixSlot | null }
+    }
+    const ringIndex = MATRIX_RING_GRID_INDICES.indexOf(gridIndex as (typeof MATRIX_RING_GRID_INDICES)[number])
+    return {
+      gridIndex,
+      isCenter: false,
+      slot: slots.value[ringIndex] ?? null,
+    }
+  })
+)
+
+const keycapClasses = (slot: MatrixSlot) => {
+  const idx = slot.slotIndex
+  const isWinner = revealed.value && (winnerSlot.value === idx || slot.target)
+  const isDimmed = revealed.value && !isWinner
+  const isCompressed = compressedSlots.value.includes(idx)
+  const isHead = !revealed.value && activeSlot.value === idx
+  const trailPos = !revealed.value ? trailSlots.value.indexOf(idx) : -1
+
+  return {
+    'is-winner': isWinner,
+    'is-dimmed': isDimmed,
+    'is-compressed': isCompressed,
+    'is-trail-0': isHead,
+    'is-trail-1': trailPos === 0,
+    'is-trail-2': trailPos === 1,
+    'is-trail-3': trailPos === 2,
+  }
+}
+
 const imageUrl = (prize: ReelPrize) => {
   const icon = prize.icon?.trim() ?? ''
   return /^https?:\/\//i.test(icon) && !failedImages.value.has(icon) ? icon : ''
 }
+
 const iconText = (prize: ReelPrize) => {
   const icon = prize.icon?.trim() ?? ''
   return icon && !/^(?:https?:|data:|javascript:|\/)/i.test(icon) ? icon : ''
 }
+
 const iconFailed = (event: Event) => {
   const src = (event.target as HTMLImageElement).getAttribute('src')
   if (src) failedImages.value.add(src)
 }
-const rarityLabel = (rarity: BoxRarity) => t(`luckyBox.rarity${rarity.charAt(0).toUpperCase()}${rarity.slice(1)}`)
-const prizeIcon = (prize: ReelPrize) => prize.type === 'balance' ? 'dollar' : prize.type === 'extra_draw' ? 'refresh' : 'gift'
-defineExpose({ play, prepareSound })
+
+const rarityLabel = (rarity: BoxRarity) =>
+  t(`luckyBox.rarity${rarity.charAt(0).toUpperCase()}${rarity.slice(1)}`)
+
+const prizeIcon = (prize: ReelPrize) =>
+  prize.type === 'balance' ? 'dollar' : prize.type === 'extra_draw' ? 'refresh' : 'gift'
+
+const formatAmount = (amount: number) => amount.toFixed(2)
+
+const slotProbability = (prize: ReelPrize): number | null => {
+  const val = prize.probabilities?.[props.tier] ?? prize.probability
+  return typeof val === 'number' && Number.isFinite(val) ? val : null
+}
+
+// ===== Lightweight HiDPI Canvas FX (Shockwaves & Celebration Sparks) =====
+const TIER_HEX: Record<BoxCardTier, string> = {
+  low: '#34d399',
+  medium: '#60a5fa',
+  high: '#f5b041',
+}
+
+const RARITY_HEX: Record<BoxRarity, string> = {
+  common: '#94a3b8',
+  rare: '#38bdf8',
+  epic: '#c084fc',
+  legendary: '#f5b041',
+}
+
+interface FxWave {
+  x: number
+  y: number
+  r: number
+  maxR: number
+  color: string
+  alpha: number
+  lw: number
+}
+
+interface FxParticle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  size: number
+  color: string
+  alpha: number
+  decay: number
+  gravity: number
+  drag: number
+  foil: boolean
+  rot: number
+  vrot: number
+}
+
+let fxCtx: CanvasRenderingContext2D | null = null
+let fxWidth = 0
+let fxHeight = 0
+let fxRaf = 0
+let fxObserver: ResizeObserver | undefined
+const fxWaves: FxWave[] = []
+const fxParticles: FxParticle[] = []
+
+const isReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+
+const ensureFxContext = (): CanvasRenderingContext2D | null => {
+  if (fxCtx) return fxCtx
+  const canvas = fxCanvasRef.value
+  const host = stageRef.value
+  if (!canvas || !host) return null
+  const rect = host.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return null
+  try {
+    fxCtx = canvas.getContext('2d')
+  } catch {
+    fxCtx = null
+  }
+  return fxCtx
+}
+
+const resizeFx = () => {
+  const canvas = fxCanvasRef.value
+  const host = stageRef.value
+  if (!canvas || !host || !fxCtx) return
+  const rect = host.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  fxWidth = rect.width
+  fxHeight = rect.height
+  canvas.width = Math.max(1, Math.floor(fxWidth * dpr))
+  canvas.height = Math.max(1, Math.floor(fxHeight * dpr))
+  fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+
+const stepFx = () => {
+  fxRaf = 0
+  if (!fxCtx || (fxWaves.length === 0 && fxParticles.length === 0)) {
+    if (fxCtx && fxWidth > 0 && fxHeight > 0) fxCtx.clearRect(0, 0, fxWidth, fxHeight)
+    return
+  }
+  fxCtx.clearRect(0, 0, fxWidth, fxHeight)
+
+  for (let i = fxWaves.length - 1; i >= 0; i--) {
+    const w = fxWaves[i]
+    w.r += (w.maxR - w.r) * 0.14 + 3
+    w.alpha *= 0.88
+    if (w.alpha < 0.02) {
+      fxWaves.splice(i, 1)
+      continue
+    }
+    fxCtx.save()
+    fxCtx.strokeStyle = w.color
+    fxCtx.globalAlpha = w.alpha
+    fxCtx.lineWidth = w.lw * w.alpha + 0.5
+    fxCtx.beginPath()
+    fxCtx.arc(w.x, w.y, w.r, 0, Math.PI * 2)
+    fxCtx.stroke()
+    fxCtx.restore()
+  }
+
+  for (let i = fxParticles.length - 1; i >= 0; i--) {
+    const p = fxParticles[i]
+    p.vx *= p.drag
+    p.vy = p.vy * p.drag + p.gravity
+    p.x += p.vx
+    p.y += p.vy
+    p.rot += p.vrot
+    p.alpha -= p.decay
+    if (p.alpha <= 0.02) {
+      fxParticles.splice(i, 1)
+      continue
+    }
+    fxCtx.save()
+    fxCtx.globalAlpha = p.alpha
+    fxCtx.fillStyle = p.color
+    fxCtx.translate(p.x, p.y)
+    fxCtx.rotate(p.rot)
+    if (p.foil) {
+      fxCtx.fillRect(-p.size, -p.size * 0.4, p.size * 2, p.size * 0.8)
+    } else {
+      fxCtx.beginPath()
+      fxCtx.arc(0, 0, p.size, 0, Math.PI * 2)
+      fxCtx.fill()
+    }
+    fxCtx.restore()
+  }
+
+  if (fxWaves.length > 0 || fxParticles.length > 0) {
+    fxRaf = requestAnimationFrame(stepFx)
+  } else {
+    fxCtx.clearRect(0, 0, fxWidth, fxHeight)
+  }
+}
+
+const kickFxLoop = () => {
+  if (!fxCtx || fxRaf) return
+  resizeFx()
+  fxRaf = requestAnimationFrame(stepFx)
+}
+
+const emitCelebration = (slotIndex: number, rarity: BoxRarity) => {
+  if (isReducedMotion() || !stageRef.value) return
+  if (!ensureFxContext()) return
+  resizeFx()
+  const hostRect = stageRef.value.getBoundingClientRect()
+  const slotEl = slotElements.get(slotIndex)
+  let cx = fxWidth / 2
+  let cy = fxHeight / 2
+  if (slotEl) {
+    const sr = slotEl.getBoundingClientRect()
+    cx = sr.left - hostRect.left + sr.width / 2
+    cy = sr.top - hostRect.top + sr.height / 2
+  }
+  const color = RARITY_HEX[rarity]
+  const palette = [color, '#ffffff', TIER_HEX[props.tier], '#fde68a']
+  fxWaves.push({ x: cx, y: cy, r: 12, maxR: Math.max(fxWidth, fxHeight) * 0.52, color, alpha: 0.85, lw: 3.5 })
+  fxWaves.push({ x: cx, y: cy, r: 6, maxR: Math.max(fxWidth, fxHeight) * 0.34, color: '#ffffff', alpha: 0.72, lw: 2 })
+
+  for (let i = 0; i < 76; i++) {
+    const ang = Math.random() * Math.PI * 2
+    const spd = 2.2 + Math.random() * 10
+    const foil = Math.random() < 0.38
+    fxParticles.push({
+      x: cx,
+      y: cy,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 1.4,
+      size: foil ? 4 + Math.random() * 4.5 : 1.8 + Math.random() * 2.6,
+      color: palette[i % palette.length],
+      alpha: 1,
+      decay: 0.014 + Math.random() * 0.015,
+      gravity: foil ? 0.11 : 0.06,
+      drag: 0.955,
+      foil,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.24,
+    })
+  }
+  kickFxLoop()
+}
+
+const triggerTierPulse = (nextTier: BoxCardTier) => {
+  playTierClick(nextTier)
+  if (isReducedMotion()) return
+  if (!ensureFxContext()) return
+  resizeFx()
+  fxWaves.push({
+    x: fxWidth / 2,
+    y: fxHeight / 2,
+    r: 22,
+    maxR: Math.max(fxWidth, fxHeight) * 0.42,
+    color: TIER_HEX[nextTier],
+    alpha: 0.4,
+    lw: 2,
+  })
+  kickFxLoop()
+}
+
+onCelebrate(emitCelebration)
+
+watch(
+  () => props.tier,
+  (next, prev) => {
+    if (prev && next !== prev && !running.value) {
+      triggerTierPulse(next)
+    }
+  }
+)
+
+onMounted(() => {
+  if (stageRef.value && typeof ResizeObserver !== 'undefined') {
+    fxObserver = new ResizeObserver(() => resizeFx())
+    fxObserver.observe(stageRef.value)
+  }
+})
+
+onUnmounted(() => {
+  if (fxRaf) cancelAnimationFrame(fxRaf)
+  fxObserver?.disconnect()
+  slotElements.clear()
+})
+
+defineExpose({ play, prepareSound, triggerTierPulse })
 </script>
 
 <style scoped>
-.box-reel {
-  --reel-item-width: 160px;
-  --reel-item-height: 224px;
-  --reel-item-gap: 12px;
-  --reel-viewport-height: 260px;
-  --reel-rarity-common: #a1a1aa;
-  --reel-rarity-rare: #22d3ee;
-  --reel-rarity-epic: #e879f9;
-  --reel-rarity-legendary: #fbbf24;
-  --reel-surface: #18181b;
-  --reel-text: #fafafa;
-  width: 100%;
-  min-width: 0;
-  letter-spacing: 0;
-  color: var(--reel-text);
-}
-.box-reel__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; margin-bottom: 8px; }
-.box-reel__status { margin: 0; min-width: 0; font-size: 13px; font-weight: 600; color: #71717a; }
-.box-reel__sound { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #71717a; cursor: pointer; }
-:global(.dark) .box-reel__status, :global(.dark) .box-reel__sound { color: #a1a1aa; }
-.box-reel__sound input { width: 16px; height: 16px; margin: 0; accent-color: #0891b2; cursor: pointer; }
-.box-reel__viewport {
+.macropad-stage {
+  --deck-tier-accent: #34d399;
+  --deck-tier-glow: rgba(52, 211, 153, 0.36);
+  --deck-key-surface: #ffffff;
+  --deck-key-side: #d8deea;
+  --deck-key-border: rgba(15, 23, 42, 0.09);
+  --deck-key-border-hi: rgba(15, 23, 42, 0.18);
+  --deck-specular: rgba(255, 255, 255, 0.92);
+  --deck-rarity-common: #64748b;
+  --deck-rarity-rare: #0284c7;
+  --deck-rarity-epic: #9333ea;
+  --deck-rarity-legendary: #d97706;
+  --deck-rarity-common-glow: rgba(100, 116, 139, 0.24);
+  --deck-rarity-rare-glow: rgba(2, 132, 199, 0.32);
+  --deck-rarity-epic-glow: rgba(147, 51, 234, 0.36);
+  --deck-rarity-legendary-glow: rgba(217, 119, 6, 0.42);
   position: relative;
   width: 100%;
-  height: var(--reel-viewport-height);
+  min-width: 0;
+}
+
+.macropad-stage[data-tier='medium'] {
+  --deck-tier-accent: #3b5bdb;
+  --deck-tier-glow: rgba(59, 91, 219, 0.34);
+}
+
+.macropad-stage[data-tier='high'] {
+  --deck-tier-accent: #d97706;
+  --deck-tier-glow: rgba(217, 119, 6, 0.38);
+}
+
+:global(.dark) .macropad-stage {
+  --deck-key-surface: #161b26;
+  --deck-key-side: #080a0f;
+  --deck-key-border: rgba(255, 255, 255, 0.085);
+  --deck-key-border-hi: rgba(255, 255, 255, 0.2);
+  --deck-specular: rgba(255, 255, 255, 0.12);
+  --deck-rarity-common: #94a3b8;
+  --deck-rarity-rare: #38bdf8;
+  --deck-rarity-epic: #c084fc;
+  --deck-rarity-legendary: #f5b041;
+  --deck-rarity-common-glow: rgba(148, 163, 184, 0.3);
+  --deck-rarity-rare-glow: rgba(56, 189, 248, 0.46);
+  --deck-rarity-epic-glow: rgba(192, 132, 252, 0.48);
+  --deck-rarity-legendary-glow: rgba(245, 176, 65, 0.56);
+}
+
+:global(.dark) .macropad-stage[data-tier='medium'] {
+  --deck-tier-accent: #60a5fa;
+  --deck-tier-glow: rgba(96, 165, 250, 0.44);
+}
+
+:global(.dark) .macropad-stage[data-tier='high'] {
+  --deck-tier-accent: #f5b041;
+  --deck-tier-glow: rgba(245, 176, 65, 0.5);
+}
+
+.macropad-fx {
+  position: absolute;
+  inset: -16px;
+  width: calc(100% + 32px);
+  height: calc(100% + 32px);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.macropad-chassis {
+  position: relative;
+  border-radius: 28px;
+  padding: 16px;
+  background: var(--surface-card);
+  border: 1px solid var(--surface-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--surface-highlight),
+    var(--canvas-shadow);
   overflow: hidden;
-  border-radius: 8px;
-  border: 1px solid #3f3f46;
-  background: var(--reel-surface);
-  box-shadow: inset 0 0 32px #0006;
 }
-.box-reel__viewport::before, .box-reel__viewport::after {
-  position: absolute; z-index: 3; top: 0; bottom: 0; width: 12%; content: ''; pointer-events: none;
+
+@media (min-width: 640px) {
+  .macropad-chassis {
+    padding: 20px;
+  }
 }
-.box-reel__viewport::before { left: 0; background: linear-gradient(90deg, var(--reel-surface), transparent); }
-.box-reel__viewport::after { right: 0; background: linear-gradient(270deg, var(--reel-surface), transparent); }
-.box-reel__marker {
-  position: absolute; z-index: 5; top: 0; bottom: 0; left: 50%; width: 2px;
-  transform: translateX(-50%); background: #22d3ee55; box-shadow: 0 0 10px #22d3ee33; pointer-events: none;
+
+.macropad-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
 }
-.box-reel__marker::before, .box-reel__marker::after {
-  position: absolute; left: 50%; width: 0; height: 0; content: ''; transform: translateX(-50%);
-  border-left: 9px solid transparent; border-right: 9px solid transparent;
+
+.macropad-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.055), transparent);
+  transform: translateX(-140%) skewX(-20deg);
+  animation: deck-sheen 5.2s ease-in-out infinite;
 }
-.box-reel__marker::before { top: 0; border-top: 12px solid #22d3ee; }
-.box-reel__marker::after { bottom: 0; border-bottom: 12px solid #22d3ee; }
-.box-reel__track { position: relative; display: flex; align-items: center; gap: var(--reel-item-gap); width: max-content; height: 100%; will-change: transform; }
-.box-reel__item {
-  --reel-rarity: var(--reel-rarity-common);
-  position: relative; flex: none; width: var(--reel-item-width); height: var(--reel-item-height);
-  display: grid; grid-template-rows: 1fr 60px; overflow: hidden; border-radius: 6px;
-  border: 1px solid #ffffff20; border-bottom: 4px solid var(--reel-rarity);
-  background: linear-gradient(160deg, #ffffff0f, #ffffff03 60%), #27272a;
-  box-shadow: 0 4px 14px #0005; padding: 12px;
+
+@keyframes deck-sheen {
+  0%, 60% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-20deg);
+  }
 }
-.box-reel__item[data-rarity='rare'] { --reel-rarity: var(--reel-rarity-rare); }
-.box-reel__item[data-rarity='epic'] { --reel-rarity: var(--reel-rarity-epic); }
-.box-reel__item[data-rarity='legendary'] { --reel-rarity: var(--reel-rarity-legendary); }
-.box-reel__item-badge {
-  position: absolute; top: 8px; right: 8px; z-index: 2; max-width: calc(100% - 16px);
-  padding: 2px 7px; border-radius: 4px; background: #0006; border: 1px solid var(--reel-rarity);
-  color: var(--reel-rarity); font-size: 10px; font-weight: 700;
+
+.macropad-bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
 }
-.box-reel__item-media { display: grid; place-items: center; min-width: 0; min-height: 0; color: var(--reel-rarity); padding-top: 15px; }
-.box-reel__item-img { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 4px 10px #0007); }
-.box-reel__item-glyph { max-width: 100%; font-size: 38px; overflow-wrap: anywhere; line-height: 1.1; }
-.box-reel__item-amount { max-width: 100%; font-size: 28px; font-weight: 800; color: var(--reel-text); overflow-wrap: anywhere; line-height: 1.1; }
-.box-reel__item-currency { color: var(--reel-rarity); }
-.box-reel__item-icon { width: 52px; height: 52px; }
-.box-reel__item-copy { min-width: 0; padding-top: 8px; border-top: 1px solid #ffffff14; }
-.box-reel__item-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 18px; font-weight: 700; }
-.box-reel__item-rarity { display: block; margin-top: 3px; font-size: 10px; font-weight: 700; color: var(--reel-rarity); }
-.is-revealed .box-reel__item:not(.is-winner) { opacity: 0.45; }
-.box-reel__item.is-winner {
-  border-color: var(--reel-rarity);
-  box-shadow: 0 0 0 1px var(--reel-rarity), 0 0 24px color-mix(in srgb, var(--reel-rarity) 35%, transparent);
+
+.macropad-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
 }
-@media (max-width: 640px) {
-  .box-reel { --reel-item-width: 124px; --reel-item-height: 186px; --reel-item-gap: 10px; --reel-viewport-height: 220px; }
-  .box-reel__item { padding: 9px; grid-template-rows: 1fr 60px; }
-  .box-reel__item-img { width: 64px; height: 64px; }
-  .box-reel__item-glyph { font-size: 30px; }
-  .box-reel__item-amount { font-size: 22px; }
-  .box-reel__item-icon { width: 40px; height: 40px; }
-  .box-reel__item-name { font-size: 12px; }
+
+:global(.dark) .macropad-status {
+  color: #9ba3b4;
 }
+
+.macropad-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.macropad-led {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--deck-tier-accent);
+  box-shadow: 0 0 10px var(--deck-tier-glow);
+}
+
+.macropad-led.is-pulsing {
+  animation: led-pulse 700ms ease-in-out infinite alternate;
+}
+
+@keyframes led-pulse {
+  from {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.macropad-sound {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-inset);
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+
+:global(.dark) .macropad-sound {
+  color: #9ba3b4;
+}
+
+.macropad-sound.is-on {
+  border-color: var(--deck-tier-accent);
+  color: var(--deck-tier-accent);
+}
+
+.macropad-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 6px;
+}
+
+@media (min-width: 640px) {
+  .macropad-grid {
+    gap: 14px;
+  }
+}
+
+.macropad-center-cell {
+  display: flex;
+  min-width: 0;
+  min-height: 108px;
+}
+
+@media (min-width: 640px) {
+  .macropad-center-cell {
+    min-height: 126px;
+  }
+}
+
+.macropad-center-fallback {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 18px;
+  border: 1px solid var(--deck-key-border-hi);
+  background: var(--surface-inset);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.macropad-center-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--deck-tier-accent);
+}
+
+.macropad-keycap {
+  --k-color: var(--deck-rarity-common);
+  --k-glow: var(--deck-rarity-common-glow);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 108px;
+  padding: 10px 11px;
+  border-radius: 18px;
+  border: 1px solid var(--deck-key-border);
+  background: var(--deck-key-surface);
+  box-shadow:
+    0 6px 0 var(--deck-key-side),
+    0 10px 18px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 var(--deck-specular);
+  transition:
+    transform 130ms cubic-bezier(0.2, 0.9, 0.3, 1.25),
+    box-shadow 130ms ease,
+    border-color 140ms ease,
+    opacity 220ms ease;
+}
+
+:global(.dark) .macropad-keycap {
+  box-shadow:
+    0 6px 0 var(--deck-key-side),
+    0 12px 22px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 var(--deck-specular);
+}
+
+@media (min-width: 640px) {
+  .macropad-keycap {
+    min-height: 126px;
+    padding: 12px 14px;
+    border-radius: 20px;
+  }
+}
+
+.macropad-keycap[data-rarity='rare'] {
+  --k-color: var(--deck-rarity-rare);
+  --k-glow: var(--deck-rarity-rare-glow);
+}
+
+.macropad-keycap[data-rarity='epic'] {
+  --k-color: var(--deck-rarity-epic);
+  --k-glow: var(--deck-rarity-epic-glow);
+}
+
+.macropad-keycap[data-rarity='legendary'] {
+  --k-color: var(--deck-rarity-legendary);
+  --k-glow: var(--deck-rarity-legendary-glow);
+}
+
+.macropad-keycap--empty {
+  opacity: 0.4;
+}
+
+.macropad-keycap:hover:not(.is-dimmed):not(.macropad-keycap--empty) {
+  transform: translateY(-2px);
+  border-color: var(--deck-key-border-hi);
+}
+
+.macropad-keycap.is-compressed {
+  transform: translateY(5px) scale(0.975);
+  box-shadow:
+    0 1px 0 var(--deck-key-side),
+    0 2px 6px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 var(--deck-specular);
+}
+
+.macropad-keycap.is-trail-0 {
+  z-index: 12;
+  transform: translateY(-6px) scale(1.045);
+  border-color: var(--k-color);
+  box-shadow:
+    0 11px 0 var(--deck-key-side),
+    0 0 0 1.5px var(--k-color),
+    0 16px 34px var(--k-glow);
+}
+
+.macropad-keycap.is-trail-1 {
+  z-index: 8;
+  transform: translateY(-3px) scale(1.015);
+  border-color: color-mix(in srgb, var(--k-color) 65%, transparent);
+  box-shadow:
+    0 8px 0 var(--deck-key-side),
+    0 10px 22px color-mix(in srgb, var(--k-glow) 60%, transparent);
+}
+
+.macropad-keycap.is-trail-2 {
+  z-index: 5;
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--k-color) 40%, transparent);
+}
+
+.macropad-keycap.is-trail-3 {
+  z-index: 3;
+  border-color: color-mix(in srgb, var(--k-color) 22%, transparent);
+}
+
+.macropad-keycap.is-dimmed {
+  opacity: 0.34;
+  transform: translateY(3px) scale(0.97);
+}
+
+.macropad-keycap.is-winner {
+  z-index: 16;
+  transform: translateY(-8px) scale(1.065);
+  border-color: var(--k-color);
+  box-shadow:
+    0 12px 0 var(--deck-key-side),
+    0 0 0 2px var(--k-color),
+    0 18px 44px var(--k-glow);
+}
+
+.macropad-keycap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+@media (min-width: 640px) {
+  .macropad-keycap-head {
+    font-size: 12px;
+  }
+}
+
+.macropad-keycap-rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--k-color);
+  white-space: nowrap;
+}
+
+.macropad-keycap-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--k-color);
+  box-shadow: 0 0 8px var(--k-glow);
+}
+
+.macropad-keycap-prob {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #64748b;
+}
+
+:global(.dark) .macropad-keycap-prob {
+  color: #7f889a;
+}
+
+.macropad-keycap-media {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  margin: auto 0;
+  padding: 4px 0;
+  color: var(--k-color);
+}
+
+.macropad-keycap-img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+
+.macropad-keycap-glyph {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.macropad-keycap-amount {
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+:global(.dark) .macropad-keycap-amount {
+  color: #f8fafc;
+}
+
+@media (min-width: 640px) {
+  .macropad-keycap-amount {
+    font-size: 26px;
+  }
+}
+
+.macropad-keycap-currency {
+  color: var(--k-color);
+}
+
+.macropad-keycap-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.macropad-keycap-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+:global(.dark) .macropad-keycap-name {
+  color: #a0aac0;
+}
+
+.macropad-dock {
+  position: relative;
+  z-index: 2;
+  margin-top: 14px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--surface-inset);
+  border: 1px solid var(--surface-border);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .box-reel__item, .box-reel__track { transition: none !important; }
+  .macropad-sheen::after,
+  .macropad-led.is-pulsing {
+    animation: none !important;
+  }
+  .macropad-keycap {
+    transition: none !important;
+  }
 }
 </style>

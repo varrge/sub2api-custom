@@ -1,9 +1,9 @@
 <template>
   <AppLayout>
-    <div class="mx-auto w-full min-w-0 max-w-5xl space-y-8">
+    <div class="box-page mx-auto w-full min-w-0 max-w-4xl space-y-8 pb-8">
       <!-- Loading -->
-      <div v-if="loading" class="flex items-center justify-center gap-3 py-16">
-        <svg class="h-6 w-6 animate-spin text-primary-500" fill="none" viewBox="0 0 24 24">
+      <div v-if="loading" class="card flex flex-col items-center justify-center gap-3 py-20">
+        <svg class="h-7 w-7 animate-spin text-primary-500" fill="none" viewBox="0 0 24 24">
           <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
           <path
             class="opacity-75"
@@ -15,305 +15,494 @@
       </div>
 
       <!-- Load error -->
-      <div v-else-if="loadError" class="py-16 text-center">
-        <Icon name="exclamationCircle" size="xl" class="mx-auto text-red-500" />
-        <p class="mt-3 text-sm text-gray-700 dark:text-dark-300">{{ loadError }}</p>
-        <button class="btn btn-secondary mt-4" data-testid="box-retry-bootstrap" @click="fetchBootstrap">
+      <div v-else-if="loadError" class="card py-16 text-center">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-red-500/10 text-red-500">
+          <Icon name="exclamationCircle" size="lg" />
+        </div>
+        <p class="mt-4 text-sm font-medium text-gray-800 dark:text-gray-200">{{ loadError }}</p>
+        <button class="btn btn-secondary mt-5" data-testid="box-retry-bootstrap" @click="fetchBootstrap">
           {{ t('luckyBox.retry') }}
         </button>
       </div>
 
       <!-- No campaign -->
-      <div v-else-if="!campaign" class="empty-state py-16">
-        <div class="empty-state-icon"><Icon name="gift" size="xl" class="text-gray-400 dark:text-dark-500" /></div>
+      <div v-else-if="!campaign" class="card empty-state py-16">
+        <div class="empty-state-icon flex items-center justify-center rounded-2xl bg-gray-100 dark:bg-dark-800">
+          <Icon name="gift" size="xl" class="text-gray-400 dark:text-dark-500" />
+        </div>
         <p class="empty-state-title">{{ t('luckyBox.noCampaignTitle') }}</p>
         <p class="empty-state-description">{{ t('luckyBox.noCampaignDescription') }}</p>
       </div>
 
       <!-- Upcoming / ended -->
-      <div v-else-if="!isCampaignActive" class="empty-state py-16">
-        <div class="empty-state-icon">
+      <div v-else-if="!isCampaignActive" class="card empty-state py-16">
+        <div class="empty-state-icon flex items-center justify-center rounded-2xl bg-gray-100 dark:bg-dark-800">
           <Icon name="clock" size="xl" class="text-gray-400 dark:text-dark-500" />
         </div>
         <p class="empty-state-title">
           {{ campaignPhase === 'upcoming' ? t('luckyBox.upcomingTitle') : t('luckyBox.endedTitle') }}
         </p>
-        <p class="mt-1 text-sm font-medium text-gray-700 dark:text-dark-300">{{ campaign.name }}</p>
-        <p class="empty-state-description">
+        <p class="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-200">{{ campaign.name }}</p>
+        <p class="empty-state-description mt-1">
           {{ t('luckyBox.campaignWindow', { start: formatDateTime(campaign.startAt), end: formatDateTime(campaign.endAt) }) }}
         </p>
       </div>
 
       <!-- Active campaign -->
       <template v-else>
-        <!-- Compact header -->
-        <header class="flex items-start gap-3">
-          <div
-            class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400"
-          >
-            <Icon name="gift" size="md" />
+        <!-- Editorial Header -->
+        <header class="flex flex-wrap items-end justify-between gap-4">
+          <div class="min-w-0 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-medium text-gray-500 dark:text-dark-400">
+              <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+                <span class="h-2 w-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"></span>
+                {{ t('luckyBox.liveBadge') }}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span class="inline-flex items-center gap-1 tabular-nums" :title="t('luckyBox.deadline', { time: formatDateTime(campaign.endAt) })">
+                <Icon name="clock" size="xs" />
+                <span class="font-mono">{{ countdownText || t('luckyBox.deadline', { time: formatDateTime(campaign.endAt) }) }}</span>
+              </span>
+            </div>
+            <h1 class="truncate text-2xl font-bold tracking-tight text-gray-900 dark:text-white sm:text-3xl">
+              {{ campaign.name }}
+            </h1>
           </div>
-          <div class="min-w-0 flex-1">
-            <h1 class="text-lg font-bold text-gray-900 dark:text-white">{{ campaign.name }}</h1>
-            <p class="mt-0.5 flex items-center gap-1 text-xs text-gray-500 dark:text-dark-400">
-              <Icon name="clock" size="xs" />
-              {{ t('luckyBox.deadline', { time: formatDateTime(campaign.endAt) }) }}
-            </p>
-            <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-              {{ t(dailyFree ? 'luckyBox.totalAvailable' : 'luckyBox.myCards') }}:
-              <span class="font-semibold text-amber-600 dark:text-amber-400">{{ availableCards }}</span>
-            </p>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              v-if="dailyFree"
+              type="button"
+              data-testid="box-daily"
+              class="box-free-pill"
+              :title="t('luckyBox.dailyHint')"
+              :disabled="drawPending || hasUnresolvedDraw || dailyFree.remaining <= 0"
+              @click="selectFreeTier"
+            >
+              <Icon name="sparkles" size="xs" class="shrink-0" />
+              <span>{{ t('luckyBox.dailyFree', { tier: tierName(dailyFree.cardTier) }) }}</span>
+              <strong class="font-mono tabular-nums" aria-live="polite">
+                {{ dailyFree.remaining }} / {{ dailyFree.quantity }}
+              </strong>
+            </button>
+
+            <div class="box-total-pill">
+              <span class="text-xs text-gray-500 dark:text-dark-400">
+                {{ t(dailyFree ? 'luckyBox.totalAvailable' : 'luckyBox.myCards') }}
+              </span>
+              <strong class="font-mono text-sm font-bold tabular-nums text-gray-900 dark:text-white">
+                {{ availableCards }}
+              </strong>
+            </div>
           </div>
         </header>
 
-        <section v-if="dailyFree" data-testid="box-daily" class="flex items-center justify-between gap-4 rounded-xl bg-amber-50 px-4 py-3 text-amber-950 dark:bg-amber-900/20 dark:text-amber-100">
-          <div>
-            <p class="text-sm font-semibold">{{ t('luckyBox.dailyFree', { tier: tierName(dailyFree.cardTier) }) }}</p>
-            <p class="mt-1 text-xs text-amber-800 dark:text-amber-300">{{ t('luckyBox.dailyHint') }}</p>
-          </div>
-          <strong class="shrink-0 tabular-nums" aria-live="polite">{{ dailyFree.remaining }} / {{ dailyFree.quantity }}</strong>
-        </section>
+        <!-- Daily Free Reset Hint -->
+        <p v-if="dailyFree" class="-mt-5 text-xs text-gray-500 dark:text-dark-400">
+          {{ t('luckyBox.dailyHint') }}
+        </p>
 
-        <BoxReel
-          :key="userId"
-          ref="reel"
-          :prizes="prizes"
-          :tier="selectedTier"
-          :waiting="drawPending && !opening"
-        />
-
-        <!-- Tier selector + open -->
-        <section>
-          <div class="grid grid-cols-3 gap-2">
-            <button
-              v-for="tier in tiers"
-              :key="tier.value"
-              type="button"
-              :disabled="tier.count <= 0 || hasUnresolvedDraw || drawPending"
-              :aria-pressed="selectedTier === tier.value"
-              :data-testid="`box-tier-${tier.value}`"
-              :class="['rounded-lg border px-2 py-3 text-center transition-colors', tierButtonClass(tier.value)]"
-              @click="selectedTier = tier.value"
-            >
-              <span class="flex items-center justify-center gap-1 text-xs">
-                <Icon :name="tier.icon" size="xs" />
-                {{ tier.label }}
-              </span>
-              <span class="mt-1 block text-xl font-bold">{{ tier.count }}</span>
-            </button>
-          </div>
-
-          <button
-            class="btn btn-primary mt-3 w-full py-3"
-            data-testid="box-open"
-            :disabled="drawPending || hasUnresolvedDraw || selectedTierCount <= 0"
-            @click="startDraw"
+        <!-- F1 Obsidian Glass Macropad Matrix -->
+        <section class="space-y-3">
+          <BoxReel
+            :key="userId"
+            ref="reel"
+            :prizes="prizes"
+            :tier="selectedTier"
+            :waiting="drawPending && !opening"
           >
-            <svg
-              v-if="drawPending"
-              class="-ml-1 mr-2 h-5 w-5 animate-spin"
-              fill="none"
-              viewBox="0 0 24 24"
-            >
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path
-                class="opacity-75"
-                fill="currentColor"
-                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-              ></path>
-            </svg>
-            <Icon v-else name="cube" size="md" class="mr-2" />
-            {{ drawPending ? t('luckyBox.opening') : t(usingFree ? 'luckyBox.openFree' : 'luckyBox.open') }}
-          </button>
-          <p v-if="selectedTierCount <= 0" class="mt-2 text-xs text-gray-500 dark:text-dark-400">
+            <template #center="{ pressed }">
+              <button
+                type="button"
+                class="box-launch-key"
+                :class="[`box-launch-key--${selectedTier}`, { 'is-pressed': pressed || drawPending }]"
+                data-testid="box-open"
+                :disabled="drawPending || hasUnresolvedDraw || selectedTierCount <= 0"
+                @click="startDraw"
+              >
+                <span
+                  v-if="!drawPending && !hasUnresolvedDraw && selectedTierCount > 0"
+                  class="box-launch-key__ring"
+                  aria-hidden="true"
+                ></span>
+
+                <span class="box-launch-key__eyebrow">
+                  {{
+                    drawPending
+                      ? t('luckyBox.opening')
+                      : usingFree
+                        ? t('luckyBox.freeShort')
+                        : tierLabel(selectedTier)
+                  }}
+                </span>
+
+                <span class="box-launch-key__title">
+                  <svg
+                    v-if="drawPending"
+                    class="h-5 w-5 animate-spin"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path
+                      class="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    ></path>
+                  </svg>
+                  <span>{{ drawPending ? t('luckyBox.opening') : t(usingFree ? 'luckyBox.openFree' : 'luckyBox.open') }}</span>
+                </span>
+
+                <span class="box-launch-key__count">
+                  {{ t('luckyBox.cardsUnit', { count: selectedTierCount }) }}
+                </span>
+              </button>
+            </template>
+
+            <template #dock>
+              <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+                <button
+                  v-for="tier in tiers"
+                  :key="tier.value"
+                  type="button"
+                  :disabled="tier.count <= 0 || hasUnresolvedDraw || drawPending"
+                  :aria-pressed="selectedTier === tier.value"
+                  :data-testid="`box-tier-${tier.value}`"
+                  class="box-rocker"
+                  :class="[
+                    `box-rocker--${tier.value}`,
+                    { 'is-active': selectedTier === tier.value },
+                  ]"
+                  @click="selectedTier = tier.value"
+                >
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <span class="box-rocker__dot" aria-hidden="true"></span>
+                    <span class="truncate text-xs font-bold">{{ tier.label }}</span>
+                    <span
+                      v-if="dailyFree?.cardTier === tier.value && dailyFree.remaining > 0"
+                      class="hidden rounded px-1 py-0.5 text-[10px] font-bold leading-none sm:inline-block"
+                      style="background: rgba(245, 176, 65, 0.2); color: #f5b041"
+                    >
+                      {{ t('luckyBox.freeShort') }}
+                    </span>
+                  </span>
+                  <span class="font-mono text-sm font-extrabold tabular-nums sm:text-base">
+                    {{ tier.count }}
+                  </span>
+                </button>
+              </div>
+            </template>
+          </BoxReel>
+
+          <p v-if="selectedTierCount <= 0" class="text-center text-xs text-gray-500 dark:text-dark-400">
             {{ t('luckyBox.noCards') }}
           </p>
         </section>
 
         <p v-if="opening" class="sr-only" data-testid="box-opening" role="status">{{ t('luckyBox.opening') }}</p>
 
-        <!-- Prize pool -->
-        <section>
-          <h2
-            class="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-500 dark:text-dark-400"
-          >
-            <Icon name="sparkles" size="sm" />
-            {{ t('luckyBox.prizesTitle') }}
-          </h2>
-          <div v-if="prizes.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-dark-400">
+        <!-- Prize Pool Spectrum & Detail Grid -->
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-white">
+              <Icon name="sparkles" size="sm" class="text-primary-500" />
+              {{ t('luckyBox.prizesTitle') }}
+            </h2>
+            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="tierBadgeClass(selectedTier)">
+              {{ tierLabel(selectedTier) }}
+            </span>
+          </div>
+
+          <div v-if="prizes.length === 0" class="card py-8 text-center text-sm text-gray-500 dark:text-dark-400">
             {{ t('luckyBox.emptyPrizes') }}
           </div>
-          <ul v-else class="space-y-2">
-            <li
-              v-for="prize in prizes"
-              :key="prize.id"
-              class="flex items-center gap-3 rounded-lg bg-gray-50 p-3 dark:bg-dark-800"
-              :data-testid="`box-prize-${prize.id}`"
-            >
+
+          <template v-else>
+            <!-- Continuous Probability Spectrum Strip -->
+            <div class="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-gray-200/70 dark:bg-dark-800" aria-hidden="true">
               <div
-                class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg"
-                :style="{ backgroundColor: `${rarityColor(prize.rarity)}1f` }"
+                v-for="prize in prizes"
+                :key="`spec-${prize.id}`"
+                class="h-full transition-all duration-300 first:rounded-l-full last:rounded-r-full"
+                :style="{
+                  width: `${Math.max(0, tierProbability(prize))}%`,
+                  backgroundColor: rarityColor(prize.rarity),
+                }"
+              ></div>
+            </div>
+
+            <ul class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <li
+                v-for="prize in prizes"
+                :key="prize.id"
+                class="box-prize-card"
+                :data-testid="`box-prize-${prize.id}`"
               >
-                <Icon name="gift" size="md" :style="{ color: rarityColor(prize.rarity) }" />
-              </div>
-              <div class="min-w-0 flex-1">
-                <p class="break-words text-sm font-medium text-gray-900 dark:text-white">
-                  {{ prize.name }}
-                  <span
-                    class="ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
-                    :style="{ color: rarityColor(prize.rarity), backgroundColor: `${rarityColor(prize.rarity)}1a` }"
-                  >
-                    {{ t(`luckyBox.rarity${capitalize(prize.rarity)}`) }}
-                  </span>
-                </p>
-                <p class="text-xs text-gray-500 dark:text-dark-400">
-                  {{ prize.displayText }}
-                  <template v-if="prize.type === 'balance' && prize.amount !== null">
-                    · ${{ prize.amount.toFixed(2) }}
-                  </template>
-                </p>
-              </div>
-              <div class="w-24 flex-shrink-0 text-right">
-                <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('luckyBox.probability') }}</p>
-                <p class="text-sm font-semibold" :style="{ color: rarityColor(prize.rarity) }">
-                  {{ tierProbability(prize).toFixed(2) }}%
-                </p>
-                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    class="h-full rounded-full transition-all duration-300"
-                    :style="{ width: `${Math.min(100, tierProbability(prize))}%`, backgroundColor: rarityColor(prize.rarity) }"
-                  ></div>
+                <div
+                  class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl"
+                  :style="{ backgroundColor: `${rarityColor(prize.rarity)}1c`, color: rarityColor(prize.rarity) }"
+                >
+                  <Icon :name="prize.type === 'extra_draw' ? 'refresh' : 'gift'" size="md" />
                 </div>
-              </div>
-            </li>
-          </ul>
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <p class="break-words text-sm font-semibold text-gray-900 dark:text-white">
+                      {{ prize.name }}
+                    </p>
+                    <span
+                      class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+                      :style="{ color: rarityColor(prize.rarity), backgroundColor: `${rarityColor(prize.rarity)}1a` }"
+                    >
+                      {{ t(`luckyBox.rarity${capitalize(prize.rarity)}`) }}
+                    </span>
+                  </div>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
+                    {{ prize.displayText }}
+                    <template v-if="prize.type === 'balance' && prize.amount !== null">
+                      · ${{ prize.amount.toFixed(2) }}
+                    </template>
+                  </p>
+                </div>
+                <div class="w-20 flex-shrink-0 text-right">
+                  <p class="font-mono text-sm font-bold tabular-nums" :style="{ color: rarityColor(prize.rarity) }">
+                    {{ tierProbability(prize).toFixed(2) }}%
+                  </p>
+                  <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                    <div
+                      class="h-full rounded-full transition-all duration-300"
+                      :style="{ width: `${Math.min(100, tierProbability(prize))}%`, backgroundColor: rarityColor(prize.rarity) }"
+                    ></div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </template>
         </section>
 
-        <!-- How to earn cards: one row per configured rule -->
-        <section v-if="progress.length > 0" data-testid="box-rules">
-          <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-500 dark:text-dark-400">
-            <Icon name="gift" size="sm" />
-            {{ t('luckyBox.rulesTitle') }}
-          </h2>
-          <ul class="space-y-2">
-            <li
-              v-for="(rule, index) in progress"
-              :key="index"
-              class="rounded-lg bg-gray-50 p-3 text-sm dark:bg-dark-800"
-              :data-testid="`box-rule-${index}`"
-            >
-              <p class="text-gray-900 dark:text-white">{{ ruleText(rule) }}</p>
-              <template v-if="rule.mode === 'threshold' && rule.threshold">
-                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
-                  <div
-                    class="h-full rounded-full bg-amber-500 transition-all duration-300"
-                    :style="{ width: `${Math.min(100, (rule.amount / rule.threshold) * 100)}%` }"
-                  ></div>
-                </div>
-                <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">
-                  {{ t('luckyBox.ruleProgress', { amount: money(rule, rule.amount), threshold: money(rule, rule.threshold), remaining: money(rule, rule.remaining), earned: rule.cardsEarned }) }}
-                </p>
-              </template>
-              <p v-else class="mt-1 text-xs text-gray-500 dark:text-dark-400">
-                {{ t('luckyBox.ruleEarned', { earned: rule.cardsEarned }) }}
-              </p>
-            </li>
-          </ul>
-        </section>
+        <!-- Quiet Tabbed Footer: Rules & History (v-show preserves DOM test contracts) -->
+        <section class="space-y-4 border-t border-gray-200/80 pt-6 dark:border-dark-700/80">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-5">
+              <button
+                v-if="progress.length > 0"
+                type="button"
+                class="box-tab-btn"
+                :class="{ 'is-active': activeBottomTab === 'rules' }"
+                @click="activeBottomTab = 'rules'"
+              >
+                <Icon name="gift" size="sm" />
+                {{ t('luckyBox.rulesTitle') }}
+              </button>
+              <button
+                type="button"
+                class="box-tab-btn"
+                :class="{ 'is-active': activeBottomTab === 'history' || progress.length === 0 }"
+                @click="activeBottomTab = 'history'"
+              >
+                <Icon name="clock" size="sm" />
+                {{ t('luckyBox.historyTitle') }}
+                <span v-if="draws.length > 0" class="font-mono text-xs opacity-70">({{ draws.length }})</span>
+              </button>
+            </div>
 
-        <!-- History -->
-        <section>
-          <div class="mb-3 flex items-center justify-between">
-            <h2
-              class="flex items-center gap-2 text-sm font-semibold text-gray-500 dark:text-dark-400"
-            >
-              <Icon name="clock" size="sm" />
-              {{ t('luckyBox.historyTitle') }}
-            </h2>
             <button
-              class="btn btn-secondary"
+              class="btn btn-secondary btn-sm"
               data-testid="box-refresh"
               :disabled="loading || drawPending"
               @click="fetchBootstrap"
             >
-              <Icon name="refresh" size="sm" />
+              <Icon name="refresh" size="xs" />
               {{ t('luckyBox.refresh') }}
             </button>
           </div>
-          <p v-if="draws.length === 0" class="py-6 text-center text-sm text-gray-500 dark:text-dark-400">
-            {{ t('luckyBox.historyEmpty') }}
-          </p>
-          <ul v-else class="space-y-2">
-            <li
-              v-for="draw in draws"
-              :key="draw.id"
-              class="flex flex-col gap-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-800 sm:flex-row sm:items-center sm:justify-between"
-              :data-testid="`box-draw-${draw.id}`"
-            >
-              <div class="min-w-0">
-                <p class="text-sm font-medium text-gray-900 dark:text-white">
-                  {{ draw.prize?.name ?? '—' }}
-                  <span class="ml-2 text-xs font-normal text-gray-500 dark:text-dark-400">
-                    {{ tierLabel(draw.cardTier) }}
+
+          <!-- How to earn cards -->
+          <div
+            v-if="progress.length > 0"
+            v-show="activeBottomTab === 'rules'"
+            data-testid="box-rules"
+          >
+            <ul class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <li
+                v-for="(rule, index) in progress"
+                :key="index"
+                class="box-subtle-panel space-y-2.5 p-4 text-sm"
+                :data-testid="`box-rule-${index}`"
+              >
+                <p class="font-medium leading-relaxed text-gray-900 dark:text-white">{{ ruleText(rule) }}</p>
+                <template v-if="rule.mode === 'threshold' && rule.threshold">
+                  <div class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                    <div
+                      class="h-full rounded-full bg-amber-500 transition-all duration-300"
+                      :style="{ width: `${Math.min(100, (rule.amount / rule.threshold) * 100)}%` }"
+                    ></div>
+                  </div>
+                  <p class="text-xs tabular-nums text-gray-500 dark:text-dark-400">
+                    {{ t('luckyBox.ruleProgress', { amount: money(rule, rule.amount), threshold: money(rule, rule.threshold), remaining: money(rule, rule.remaining), earned: rule.cardsEarned }) }}
+                  </p>
+                </template>
+                <p v-else class="text-xs text-gray-500 dark:text-dark-400">
+                  {{ t('luckyBox.ruleEarned', { earned: rule.cardsEarned }) }}
+                </p>
+              </li>
+            </ul>
+          </div>
+
+          <!-- History -->
+          <div v-show="activeBottomTab === 'history' || progress.length === 0">
+            <p v-if="draws.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-dark-400">
+              {{ t('luckyBox.historyEmpty') }}
+            </p>
+            <ul v-else class="divide-y divide-gray-200/70 rounded-2xl border border-gray-200/70 bg-white/60 px-4 dark:divide-dark-700/70 dark:border-dark-700/70 dark:bg-dark-900/40">
+              <li
+                v-for="draw in draws"
+                :key="draw.id"
+                class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                :data-testid="`box-draw-${draw.id}`"
+              >
+                <div class="flex min-w-0 items-center gap-3">
+                  <span
+                    class="h-2.5 w-2.5 shrink-0 rounded-full"
+                    :style="{
+                      backgroundColor: rarityColor(draw.prize?.rarity),
+                      boxShadow: `0 0 8px ${rarityColor(draw.prize?.rarity)}66`,
+                    }"
+                    aria-hidden="true"
+                  ></span>
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                      {{ draw.prize?.name ?? '—' }}
+                      <span class="ml-2 inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600 dark:bg-dark-800 dark:text-dark-300">
+                        {{ tierLabel(draw.cardTier) }}
+                      </span>
+                    </p>
+                    <p class="mt-0.5 font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400">
+                      {{ formatDateTime(draw.createdAt) }}
+                    </p>
+                  </div>
+                </div>
+                <div class="flex flex-shrink-0 items-center gap-2">
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    :class="statusBadgeClass(draw.status)"
+                  >
+                    {{ statusLabel(draw.status) }}
                   </span>
-                </p>
-                <p class="text-xs text-gray-500 dark:text-dark-400">
-                  {{ formatDateTime(draw.createdAt) }}
-                </p>
-              </div>
-              <div class="flex flex-shrink-0 items-center gap-2">
-                <span
-                  class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
-                  :class="statusBadgeClass(draw.status)"
-                >
-                  {{ statusLabel(draw.status) }}
-                </span>
-                <button
-                  v-if="draw.status === 'delivery_failed'"
-                  class="btn btn-secondary px-3 py-1 text-xs"
-                  :data-testid="`box-retry-delivery-${draw.id}`"
-                  :disabled="drawPending || hasUnresolvedDraw"
-                  @click="retryDelivery(draw)"
-                >
-                  {{ t('luckyBox.retryDelivery') }}
-                </button>
-              </div>
-            </li>
-          </ul>
+                  <button
+                    v-if="draw.status === 'delivery_failed'"
+                    class="btn btn-secondary btn-sm"
+                    :data-testid="`box-retry-delivery-${draw.id}`"
+                    :disabled="drawPending || hasUnresolvedDraw"
+                    @click="retryDelivery(draw)"
+                  >
+                    {{ t('luckyBox.retryDelivery') }}
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </div>
         </section>
       </template>
+
       <!-- Recovery is independent of the currently active campaign. -->
-      <section v-if="(lastDraw || pendingRequest || drawFailedMessage || drawNotice) && !opening" class="space-y-3 border-t border-gray-200 py-6 text-center dark:border-dark-600" data-testid="box-result" aria-live="polite">
+      <section
+        v-if="(lastDraw || pendingRequest || drawFailedMessage || drawNotice) && !opening"
+        class="card space-y-3 p-6 text-center"
+        data-testid="box-result"
+        aria-live="polite"
+      >
         <template v-if="lastDraw?.prize">
-          <p class="text-sm font-semibold" :style="{ color: rarityColor(lastDraw.prize.rarity) }">{{ t(`luckyBox.rarity${capitalize(lastDraw.prize.rarity)}`) }}</p>
-          <p class="break-words text-xl font-semibold text-gray-900 dark:text-white">{{ lastDraw.prize.name }}</p>
-          <p v-if="lastDraw.prize.type === 'balance' && lastDraw.prize.amount !== null" class="text-lg font-semibold text-cyan-600 dark:text-cyan-400">${{ lastDraw.prize.amount.toFixed(2) }}</p>
-          <p class="text-sm text-gray-500">{{ statusLabel(lastDraw.status) }}</p>
-          <button v-if="lastDraw.status === 'delivery_failed' || lastDraw.status === 'selected'" class="btn btn-secondary" :disabled="drawPending || hasUnresolvedDraw" @click="retryDelivery(lastDraw)">{{ t('luckyBox.retryDelivery') }}</button>
+          <span
+            class="inline-flex items-center rounded-full px-3 py-0.5 text-xs font-bold"
+            :style="{ color: rarityColor(lastDraw.prize.rarity), backgroundColor: `${rarityColor(lastDraw.prize.rarity)}1a` }"
+          >
+            {{ t(`luckyBox.rarity${capitalize(lastDraw.prize.rarity)}`) }}
+          </span>
+          <p class="break-words text-xl font-bold text-gray-900 dark:text-white">{{ lastDraw.prize.name }}</p>
+          <p
+            v-if="lastDraw.prize.type === 'balance' && lastDraw.prize.amount !== null"
+            class="font-mono text-2xl font-extrabold tabular-nums"
+            :style="{ color: rarityColor(lastDraw.prize.rarity) }"
+          >
+            ${{ lastDraw.prize.amount.toFixed(2) }}
+          </p>
+          <p class="text-sm text-gray-500 dark:text-dark-400">{{ statusLabel(lastDraw.status) }}</p>
+          <button
+            v-if="lastDraw.status === 'delivery_failed' || lastDraw.status === 'selected'"
+            class="btn btn-secondary"
+            :disabled="drawPending || hasUnresolvedDraw"
+            @click="retryDelivery(lastDraw)"
+          >
+            {{ t('luckyBox.retryDelivery') }}
+          </button>
         </template>
-        <p v-if="drawFailedMessage" class="text-sm text-red-600 dark:text-red-400" data-testid="box-draw-error">{{ drawFailedMessage }}</p>
+        <p v-if="drawFailedMessage" class="text-sm text-red-600 dark:text-red-400" data-testid="box-draw-error">
+          {{ drawFailedMessage }}
+        </p>
         <p v-if="drawNotice" class="text-sm text-gray-600 dark:text-dark-300">{{ drawNotice }}</p>
         <template v-if="pendingRequest">
           <p class="text-sm text-amber-700 dark:text-amber-400">{{ t('luckyBox.unresolvedDraw') }}</p>
-          <button class="btn btn-secondary" data-testid="box-retry-draw" :disabled="drawPending" @click="retryDraw">{{ t('luckyBox.retryDraw') }}</button>
+          <button class="btn btn-secondary" data-testid="box-retry-draw" :disabled="drawPending" @click="retryDraw">
+            {{ t('luckyBox.retryDraw') }}
+          </button>
         </template>
       </section>
     </div>
+
+    <!-- Refined Obsidian Glass Reveal Dialog -->
     <BaseDialog :show="showResultPopup && !!lastDraw?.prize" :title="revealTitle" width="narrow" @close="showResultPopup = false">
-      <div v-if="lastDraw?.prize" class="box-reveal" :style="{ '--reward-color': rarityColor(lastDraw.prize.rarity) }" data-testid="box-reveal">
-        <p class="box-reveal__rarity">{{ t(`luckyBox.rarity${capitalize(lastDraw.prize.rarity)}`) }}</p>
+      <div
+        v-if="lastDraw?.prize"
+        class="box-reveal"
+        :style="{ '--reward-color': rarityColor(lastDraw.prize.rarity) }"
+        data-testid="box-reveal"
+      >
+        <div class="box-reveal__beam" aria-hidden="true"></div>
+        <span class="box-reveal__rarity">
+          {{ t(`luckyBox.rarity${capitalize(lastDraw.prize.rarity)}`) }}
+        </span>
         <div class="box-reveal__reward">
-          <span v-if="lastDraw.prize.type === 'balance' && lastDraw.prize.amount !== null" class="box-reveal__amount">${{ lastDraw.prize.amount.toFixed(2) }}</span>
-          <Icon v-else :name="lastDraw.prize.type === 'extra_draw' ? 'refresh' : 'gift'" size="xl" class="h-20 w-20" />
+          <span class="box-reveal__ring" aria-hidden="true"></span>
+          <span v-if="lastDraw.prize.type === 'balance' && lastDraw.prize.amount !== null" class="box-reveal__amount">
+            ${{ lastDraw.prize.amount.toFixed(2) }}
+          </span>
+          <Icon
+            v-else
+            :name="lastDraw.prize.type === 'extra_draw' ? 'refresh' : 'gift'"
+            size="xl"
+            class="relative z-10 h-16 w-16"
+          />
         </div>
         <p class="break-words text-xl font-bold text-gray-900 dark:text-white">{{ lastDraw.prize.name }}</p>
-        <p class="mt-3 text-sm" :class="lastDraw.status === 'delivery_failed' ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-dark-300'">{{ statusLabel(lastDraw.status) }}</p>
+        <p
+          class="mt-2 text-sm"
+          :class="lastDraw.status === 'delivery_failed' ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-dark-300'"
+        >
+          {{ statusLabel(lastDraw.status) }}
+        </p>
       </div>
       <template #footer>
-        <button class="btn btn-primary w-full" data-testid="box-reveal-close" @click="showResultPopup = false">
-          <Icon name="check" size="sm" class="mr-2" />
-          {{ lastDraw?.status === 'delivered' ? t('luckyBox.resultClose') : t('luckyBox.resultDismiss') }}
-        </button>
+        <div class="flex w-full items-center gap-2.5">
+          <button
+            class="btn flex-1"
+            :class="canQuickReplay ? 'btn-secondary' : 'btn-primary'"
+            data-testid="box-reveal-close"
+            @click="showResultPopup = false"
+          >
+            <Icon name="check" size="sm" />
+            {{ lastDraw?.status === 'delivered' ? t('luckyBox.resultClose') : t('luckyBox.resultDismiss') }}
+          </button>
+          <button
+            v-if="canQuickReplay"
+            class="btn btn-primary flex-1"
+            data-testid="box-reveal-again"
+            @click="replayDraw"
+          >
+            <Icon name="sparkles" size="sm" />
+            {{ t('luckyBox.openAgain') }}
+          </button>
+        </div>
       </template>
     </BaseDialog>
   </AppLayout>
@@ -356,7 +545,10 @@ const availableCards = ref(0)
 const availableCardsByTier = ref<Record<BoxCardTier, number>>({ low: 0, medium: 0, high: 0 })
 const prizes = computed<BoxPrize[]>(() => bootstrap.value?.prizes ?? [])
 const progress = computed<BoxProgressEntry[]>(() => bootstrap.value?.progress ?? [])
-const money = (rule: BoxProgressEntry, value: number) => `${rule.source === 'order' && rule.orderType === 'month_card' ? '¥' : '$'}${Number(value).toFixed(2).replace(/\.?0+$/, '')}`
+const activeBottomTab = ref<'rules' | 'history'>('rules')
+
+const money = (rule: BoxProgressEntry, value: number) =>
+  `${rule.source === 'order' && rule.orderType === 'month_card' ? '¥' : '$'}${Number(value).toFixed(2).replace(/\.?0+$/, '')}`
 const tierName = (tier: BoxCardTier) => t(`luckyBox.tier${capitalize(tier)}`)
 const ruleText = (rule: BoxProgressEntry) => {
   const group = rule.groupId ? t('luckyBox.ruleGroup', { name: rule.groupName || `#${rule.groupId}` }) : ''
@@ -367,7 +559,12 @@ const ruleText = (rule: BoxProgressEntry) => {
       ? t('luckyBox.rulePerOrder', { group, order, reward })
       : t('luckyBox.ruleOrderThreshold', { group, order, threshold: money(rule, rule.threshold ?? 0), reward })
   }
-  return t('luckyBox.ruleUsage', { group, billing: t(`luckyBox.ruleBilling_${rule.billing ?? 'balance'}`), threshold: money(rule, rule.threshold ?? 0), reward })
+  return t('luckyBox.ruleUsage', {
+    group,
+    billing: t(`luckyBox.ruleBilling_${rule.billing ?? 'balance'}`),
+    threshold: money(rule, rule.threshold ?? 0),
+    reward,
+  })
 }
 const draws = ref<BoxDraw[]>([])
 
@@ -390,19 +587,16 @@ const tiers = computed(() => [
 
 const selectedTierCount = computed(() => availableCardsByTier.value[selectedTier.value])
 
-const TIER_ACTIVE_CLASS: Record<BoxCardTier, string> = {
-  low: 'border-emerald-500 bg-emerald-50 font-semibold text-emerald-700 dark:border-emerald-500 dark:bg-emerald-900/30 dark:text-emerald-400',
-  medium: 'border-cyan-500 bg-cyan-50 font-semibold text-cyan-700 dark:border-cyan-500 dark:bg-cyan-900/30 dark:text-cyan-400',
-  high: 'border-amber-500 bg-amber-50 font-semibold text-amber-700 dark:border-amber-500 dark:bg-amber-900/30 dark:text-amber-400',
-}
-const TIER_IDLE_CLASS: Record<BoxCardTier, string> = {
-  low: 'border-gray-200 text-gray-600 hover:border-emerald-300 hover:bg-emerald-50/60 dark:border-dark-600 dark:text-dark-300 dark:hover:border-emerald-700',
-  medium: 'border-gray-200 text-gray-600 hover:border-cyan-300 hover:bg-cyan-50/60 dark:border-dark-600 dark:text-dark-300 dark:hover:border-cyan-700',
-  high: 'border-gray-200 text-gray-600 hover:border-amber-300 hover:bg-amber-50/60 dark:border-dark-600 dark:text-dark-300 dark:hover:border-amber-700',
+const selectFreeTier = () => {
+  if (!dailyFree.value || dailyFree.value.remaining <= 0 || drawPending.value || hasUnresolvedDraw.value) return
+  selectedTier.value = dailyFree.value.cardTier
 }
 
-const tierButtonClass = (tier: BoxCardTier) =>
-  selectedTier.value === tier ? TIER_ACTIVE_CLASS[tier] : TIER_IDLE_CLASS[tier]
+const tierBadgeClass = (tier: BoxCardTier) => {
+  if (tier === 'high') return 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+  if (tier === 'medium') return 'bg-blue-500/15 text-blue-600 dark:text-blue-400'
+  return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+}
 
 // Campaign phase, driven by a ticking clock so an active page flips to
 // upcoming/ended at the exact boundary.
@@ -421,6 +615,20 @@ const campaignPhase = computed<'upcoming' | 'active' | 'ended'>(() => {
 })
 const isCampaignActive = computed(() => campaignPhase.value === 'active')
 
+const countdownText = computed(() => {
+  const c = campaign.value
+  if (!c) return ''
+  const end = Date.parse(c.endAt)
+  if (!Number.isFinite(end) || end <= now.value) return ''
+  const sec = Math.floor((end - now.value) / 1000)
+  const d = Math.floor(sec / 86400)
+  const h = String(Math.floor((sec % 86400) / 3600)).padStart(2, '0')
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0')
+  const s = String(sec % 60).padStart(2, '0')
+  const formatted = d > 0 ? `${d}d ${h}:${m}:${s}` : `${h}:${m}:${s}`
+  return t('luckyBox.countdownLabel', { time: formatted })
+})
+
 // Draw state
 const drawPending = ref(false)
 const opening = ref(false)
@@ -436,6 +644,15 @@ const drawFailedMessage = ref('')
 const drawNotice = ref('')
 const pendingRequest = ref<BoxDrawRequest | null>(null)
 const hasUnresolvedDraw = computed(() => pendingRequest.value !== null)
+const canQuickReplay = computed(
+  () =>
+    lastDraw.value?.status === 'delivered' &&
+    isCampaignActive.value &&
+    selectedTierCount.value > 0 &&
+    !drawPending.value &&
+    !hasUnresolvedDraw.value
+)
+
 let drawController: AbortController | null = null
 let clockTimer: ReturnType<typeof setInterval> | null = null
 
@@ -485,8 +702,8 @@ const clearStoredPending = (uid: string, requestId: string) => {
 const RARITY_COLORS: Record<BoxRarity, string> = {
   common: '#94a3b8',
   rare: '#38bdf8',
-  epic: '#a855f7',
-  legendary: '#f59e0b',
+  epic: '#c084fc',
+  legendary: '#f5b041',
 }
 
 const rarityColor = (rarity: BoxRarity | undefined) =>
@@ -588,6 +805,7 @@ const fetchBootstrap = async () => {
       data.availableCardsByTier ?? { low: data.availableCards, medium: 0, high: 0 }
     draws.value = data.draws
     selectedTier.value = data.dailyFree?.remaining ? data.dailyFree.cardTier : pickDefaultTier(availableCardsByTier.value)
+    if (data.progress.length === 0) activeBottomTab.value = 'history'
     recoverPendingDraw()
   } catch (error) {
     if (signal.aborted) return
@@ -707,6 +925,11 @@ const startDraw = () => {
   void sendDraw(payload)
 }
 
+const replayDraw = () => {
+  showResultPopup.value = false
+  startDraw()
+}
+
 const retryDraw = () => {
   if (!pendingRequest.value || drawPending.value) return
   void sendDraw(pendingRequest.value, true)
@@ -765,15 +988,384 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.box-reveal { padding: 12px 0 20px; text-align: center; }
-.box-reveal__rarity { color: var(--reward-color); font-size: 13px; font-weight: 700; }
-.box-reveal__reward {
-  display: flex; align-items: center; justify-content: center; min-height: 152px; margin: 16px 0;
-  border-top: 2px solid var(--reward-color); border-bottom: 2px solid var(--reward-color);
-  background: color-mix(in srgb, var(--reward-color) 10%, transparent); color: var(--reward-color);
-  animation: reward-arrive 300ms ease-out;
+.box-free-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  transition: transform 150ms ease, background-color 150ms ease;
 }
-.box-reveal__amount { max-width: 100%; overflow-wrap: anywhere; font-size: 44px; line-height: 1.2; font-weight: 800; }
-@keyframes reward-arrive { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .box-reveal__reward { animation: none; } }
+
+.box-free-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.box-free-pill:disabled {
+  cursor: default;
+  opacity: 0.78;
+}
+
+:global(.dark) .box-free-pill {
+  color: #fcd34d;
+  background: rgba(245, 176, 65, 0.14);
+  border-color: rgba(245, 176, 65, 0.34);
+}
+
+.box-total-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-card);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+
+/* Center Mechanical Launch Keycap */
+.box-launch-key {
+  --launch-bg: linear-gradient(135deg, #6ee7b7, #10b981);
+  --launch-glow: rgba(16, 185, 129, 0.42);
+  --launch-side: #057a55;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: var(--launch-bg);
+  color: #090b10;
+  text-align: center;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow:
+    0 6px 0 var(--launch-side),
+    0 14px 32px var(--launch-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition: transform 110ms ease, box-shadow 110ms ease, filter 160ms ease, opacity 160ms ease;
+}
+
+@media (min-width: 640px) {
+  .box-launch-key {
+    border-radius: 20px;
+  }
+}
+
+.box-launch-key--medium {
+  --launch-bg: linear-gradient(135deg, #93c5fd, #3b5bdb);
+  --launch-glow: rgba(59, 91, 219, 0.45);
+  --launch-side: #233899;
+  color: #ffffff;
+}
+
+.box-launch-key--high {
+  --launch-bg: linear-gradient(135deg, #fde68a, #d97706);
+  --launch-glow: rgba(217, 119, 6, 0.48);
+  --launch-side: #92400e;
+  color: #090b10;
+}
+
+.box-launch-key:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-2px);
+}
+
+.box-launch-key:active:not(:disabled),
+.box-launch-key.is-pressed {
+  transform: translateY(5px);
+  box-shadow:
+    0 1px 0 var(--launch-side),
+    0 4px 14px var(--launch-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.box-launch-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 4px 0 var(--launch-side);
+}
+
+.box-launch-key__ring {
+  position: absolute;
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 255, 255, 0.58);
+  pointer-events: none;
+  animation: launch-ring 2.2s ease-out infinite;
+}
+
+@keyframes launch-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.box-launch-key__eyebrow {
+  position: relative;
+  z-index: 2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  opacity: 0.82;
+}
+
+.box-launch-key__title {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+@media (min-width: 640px) {
+  .box-launch-key__title {
+    font-size: 18px;
+  }
+}
+
+.box-launch-key__count {
+  position: relative;
+  z-index: 2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.84;
+}
+
+/* Integrated Bottom Tier Rocker Switches */
+.box-rocker {
+  --rocker-color: #10b981;
+  --rocker-glow: rgba(16, 185, 129, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+
+:global(.dark) .box-rocker {
+  color: #9ba3b4;
+}
+
+.box-rocker--medium {
+  --rocker-color: #3b5bdb;
+  --rocker-glow: rgba(59, 91, 219, 0.28);
+}
+
+:global(.dark) .box-rocker--medium {
+  --rocker-color: #60a5fa;
+  --rocker-glow: rgba(96, 165, 250, 0.34);
+}
+
+.box-rocker--high {
+  --rocker-color: #d97706;
+  --rocker-glow: rgba(217, 119, 6, 0.28);
+}
+
+:global(.dark) .box-rocker--high {
+  --rocker-color: #f5b041;
+  --rocker-glow: rgba(245, 176, 65, 0.36);
+}
+
+.box-rocker:hover:not(:disabled):not(.is-active) {
+  background: rgba(15, 23, 42, 0.04);
+  color: #0f172a;
+}
+
+:global(.dark) .box-rocker:hover:not(:disabled):not(.is-active) {
+  background: rgba(255, 255, 255, 0.045);
+  color: #f8fafc;
+}
+
+.box-rocker.is-active {
+  background: var(--surface-card);
+  border-color: var(--rocker-color);
+  color: var(--rocker-color);
+  box-shadow: 0 4px 16px var(--rocker-glow), inset 0 1px 0 var(--surface-highlight);
+}
+
+.box-rocker:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.box-rocker__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--rocker-color);
+}
+
+.box-rocker.is-active .box-rocker__dot {
+  box-shadow: 0 0 8px var(--rocker-color);
+}
+
+/* Prize Cards & Subtle Panels */
+.box-prize-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-card);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+  transition: border-color 160ms ease, transform 160ms ease;
+}
+
+.box-prize-card:hover {
+  border-color: var(--surface-border-strong);
+  transform: translateY(-1px);
+}
+
+.box-subtle-panel {
+  border-radius: 16px;
+  border: 1px solid var(--surface-border);
+  background: var(--surface-card);
+  box-shadow: inset 0 1px 0 var(--surface-highlight);
+}
+
+.box-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748b;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+:global(.dark) .box-tab-btn {
+  color: #8b93a4;
+}
+
+.box-tab-btn.is-active {
+  color: #0f172a;
+  border-bottom-color: var(--accent-focus);
+}
+
+:global(.dark) .box-tab-btn.is-active {
+  color: #ffffff;
+}
+
+/* Result Reveal Dialog */
+.box-reveal {
+  position: relative;
+  padding: 12px 0 16px;
+  text-align: center;
+}
+
+.box-reveal__beam {
+  position: absolute;
+  top: -16px;
+  left: 10%;
+  right: 10%;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--reward-color), transparent);
+}
+
+.box-reveal__rarity {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--reward-color) 16%, transparent);
+  color: var(--reward-color);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.box-reveal__reward {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 148px;
+  margin: 16px 0;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--reward-color) 36%, transparent);
+  background: color-mix(in srgb, var(--reward-color) 10%, transparent);
+  color: var(--reward-color);
+  overflow: hidden;
+  animation: reward-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.box-reveal__ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 999px;
+  border: 2px solid var(--reward-color);
+  pointer-events: none;
+  animation: launch-ring 1.9s ease-out infinite;
+}
+
+.box-reveal__amount {
+  position: relative;
+  z-index: 2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 46px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+@keyframes reward-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.86) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box-launch-key__ring,
+  .box-reveal__ring,
+  .box-reveal__reward {
+    animation: none !important;
+  }
+}
 </style>

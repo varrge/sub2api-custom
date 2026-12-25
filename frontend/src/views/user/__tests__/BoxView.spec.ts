@@ -684,4 +684,54 @@ describe('BoxView', () => {
     const view = await mountView()
     expect(view.find('[data-testid="box-rules"]').exists()).toBe(false)
   })
+
+  it('stops replay at the last timed card even when ordinary cards are left in the same tier', async () => {
+    const gift = { batchId: 'b1', cardTier: 'high' as const, remaining: 2, expiresAt: '2026-10-10T12:30:00+08:00' }
+    bootstrapMock.mockResolvedValue(bootstrapFixture({
+      grants: [gift], availableCards: 3, availableCardsByTier: { low: 0, medium: 0, high: 3 },
+    }))
+    drawMock.mockImplementationOnce(async request => ({
+      ...drawResponse(drawFixture({ requestId: request.requestId }), 2),
+      grants: [{ ...gift, remaining: 1 }],
+    })).mockImplementationOnce(async request =>
+      drawResponse(drawFixture({ id: 'd2', requestId: request.requestId }), 1)
+    )
+    const view = await mountView()
+    expect(view.get('[data-testid="box-open"]').text()).toContain('余 2 次')
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(view.get('[data-testid="box-open"]').text()).toContain('余 1 次')
+    const again = () => document.querySelector<HTMLButtonElement>('[data-testid="box-reveal-again"]')
+    expect(again()).not.toBeNull()
+    again()!.click()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(drawMock.mock.calls.map(([payload]) => payload.grantBatchId)).toEqual(['b1', 'b1'])
+    expect(again()).toBeNull()
+    expect(view.get('[data-testid="box-tier-high"]').text()).toContain('1')
+    expect(view.get('[data-testid="box-open"]').text()).not.toContain('限时')
+  })
+
+  it('supports quick replay from the reveal dialog when remaining cards exist', async () => {
+    bootstrapMock.mockResolvedValue(bootstrapFixture())
+    drawMock
+      .mockImplementationOnce(async (request) => drawResponse(drawFixture({ id: 'd-first', requestId: request.requestId }), 1))
+      .mockImplementationOnce(async (request) => drawResponse(drawFixture({ id: 'd-second', requestId: request.requestId }), 0))
+    const view = await mountView()
+
+    await view.get('[data-testid="box-open"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+
+    const againBtn = document.querySelector<HTMLButtonElement>('[data-testid="box-reveal-again"]')
+    expect(againBtn).not.toBeNull()
+    againBtn!.click()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(100)
+    await flushPromises()
+
+    expect(drawMock).toHaveBeenCalledTimes(2)
+    expect(view.get('[data-testid="box-tier-high"]').text()).toContain('0')
+    expect(document.querySelector('[data-testid="box-reveal-again"]')).toBeNull()
+  })
 })

@@ -160,11 +160,10 @@ func crossedDownward(oldV, newV, threshold float64) bool {
 
 // dispatchBalanceLowEmail sends within the bounded notification task.
 func (s *BalanceNotifyService) dispatchBalanceLowEmail(ctx context.Context, user *User, newBalance, threshold float64, rechargeURL, deductionKey string) {
-	siteName := s.getSiteName(ctx)
 	recipients := s.collectBalanceNotifyRecipients(user)
 	slog.Info("CheckBalanceAfterDeduction: sending notification",
 		"user_id", user.ID, "recipients", recipients, "new_balance", newBalance, "threshold", threshold)
-	s.sendBalanceLowEmails(ctx, recipients, user.ID, user.Username, user.Email, newBalance, threshold, siteName, rechargeURL, deductionKey)
+	s.sendBalanceLowEmails(ctx, recipients, user.ID, user.Username, user.Email, newBalance, threshold, rechargeURL, deductionKey)
 }
 
 // quotaDim describes one quota dimension for notification checking.
@@ -314,11 +313,7 @@ func (s *BalanceNotifyService) getAccountQuotaNotifyEmails(ctx context.Context) 
 
 // getSiteName reads site name from settings with fallback.
 func (s *BalanceNotifyService) getSiteName(ctx context.Context) string {
-	name, err := s.settingRepo.GetValue(ctx, SettingKeySiteName)
-	if err != nil || name == "" {
-		return defaultSiteName
-	}
-	return name
+	return emailSiteName(ctx, s.settingRepo)
 }
 
 // filterVerifiedEmails returns deduplicated, non-disabled, verified emails.
@@ -371,7 +366,12 @@ func (s *BalanceNotifyService) sendEmails(parent context.Context, recipients []s
 }
 
 // sendBalanceLowEmails sends balance low notification to all recipients.
-func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, recipients []string, userID int64, userName, userEmail string, balance, threshold float64, siteName, rechargeURL, deductionKey string) {
+func (s *BalanceNotifyService) sendBalanceLowEmails(parent context.Context, recipients []string, userID int64, userName, userEmail string, balance, threshold float64, rechargeURL, deductionKey string) {
+	parent = s.emailService.withCustomerSite(parent, userID)
+	if site := emailSiteFromContext(parent); site != nil {
+		rechargeURL = site.url(rechargeURL, "/purchase")
+	}
+	siteName := emailSiteName(parent, s.settingRepo)
 	displayName := userName
 	if displayName == "" {
 		displayName = userEmail

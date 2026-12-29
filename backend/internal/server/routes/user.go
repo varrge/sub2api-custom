@@ -20,6 +20,9 @@ func RegisterUserRoutes(
 	stepUp ...middleware.StepUpAuthMiddleware,
 ) {
 	adminSensitive := adminSensitiveAction(stepUp)
+	// 反向代理申请证书前来询问，没有登录态；内网来源不计入限流
+	v1.GET("/agent-domains/check", panelRateLimiter.PublicIP(), h.Agent.AllowCertificate)
+
 	authenticated := v1.Group("")
 	authenticated.Use(gin.HandlerFunc(jwtAuth))
 	authenticated.Use(middleware.BackendModeUserGuard(settingService))
@@ -160,6 +163,23 @@ func RegisterUserRoutes(
 			usage.GET("/dashboard/models", h.Usage.DashboardModels)
 			usage.GET("/dashboard/snapshot-v2", h.Usage.DashboardSnapshotV2)
 			usage.POST("/dashboard/api-keys-usage", h.Usage.DashboardAPIKeysUsage)
+		}
+
+		// 二级代理面板（聚合统计属重查询，叠加更严格的按用户限流）
+		agent := authenticated.Group("/agent")
+		agent.Use(panelRateLimiter.Heavy())
+		{
+			agent.GET("/overview", h.Agent.GetOverview)
+			agent.GET("/prices", h.Agent.ListPrices)
+			agent.GET("/plans", h.Agent.ListPlans)
+			agent.GET("/customers", h.Agent.ListCustomers)
+			agent.GET("/ledger", h.Agent.ListLedger)
+			agent.PUT("/markup", h.Agent.SetMarkup)
+			agent.GET("/domain", h.Agent.GetDomain)
+			agent.PUT("/domain", h.Agent.RequestDomain)
+			agent.POST("/domain/check", h.Agent.CheckDomain)
+			agent.GET("/brand", h.Agent.GetBrand)
+			agent.PUT("/brand", h.Agent.SetBrand)
 		}
 
 		// 公告（用户可见）

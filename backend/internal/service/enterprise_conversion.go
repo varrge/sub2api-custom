@@ -182,6 +182,7 @@ func enterprisePreviewTx(ctx context.Context, c *dbent.Client, id int64, rate *f
 	p.CreditedUSD, _ = credited.Float64()
 	p.BalanceAfter, _ = balance.Add(credited).Float64()
 	checks := []struct{ sql, message string }{
+		{`SELECT EXISTS(SELECT 1 FROM agents WHERE user_id=$1 AND status='active')`, "请先停用该账户的代理身份"},
 		{`SELECT EXISTS(SELECT 1 FROM enterprise_account_requests WHERE user_id=$1)`, "仍有调用或长连接未结束，请等待结算后重试"},
 		{`SELECT EXISTS(SELECT 1 FROM month_card_billing_pending WHERE user_id=$1)`, "仍有待补结算的月卡账单"},
 		{`SELECT EXISTS(SELECT 1 FROM month_card_fixed_charge_reservations WHERE user_id=$1)`, "仍有固定费用预留待结算，请核对后重试"},
@@ -329,6 +330,7 @@ func (s *adminServiceImpl) ConvertEnterprise(ctx context.Context, id, actor int6
 		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, id)
 	}
 	if s.billingCacheService != nil {
+		s.billingCacheService.agentMarkups.invalidateCustomer(id)
 		_ = s.billingCacheService.InvalidateUserBalance(ctx, id)
 	}
 	return s.GetUser(ctx, id)

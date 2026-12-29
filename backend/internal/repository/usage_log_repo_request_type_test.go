@@ -101,6 +101,7 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // account_stats_cost
 			log.ServiceTierFree,
 			sqlmock.AnyArg(), // upstream_request_id
+			sqlmock.AnyArg(), // agent_markup
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
 			log.CacheCreation30mTokens,
@@ -200,6 +201,7 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(), // account_stats_cost
 			log.ServiceTierFree,
 			sqlmock.AnyArg(), // upstream_request_id
+			sqlmock.AnyArg(), // agent_markup
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
 			log.CacheCreation30mTokens,

@@ -233,6 +233,7 @@ type AffiliateService struct {
 	settingService       *SettingService
 	authCacheInvalidator APIKeyAuthCacheInvalidator
 	billingCacheService  *BillingCacheService
+	agentRepo            AgentRepository
 }
 
 func NewAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService) *AffiliateService {
@@ -242,6 +243,13 @@ func NewAffiliateService(repo AffiliateRepository, settingService *SettingServic
 		authCacheInvalidator: authCacheInvalidator,
 		billingCacheService:  billingCacheService,
 	}
+}
+
+// ProvideAffiliateService creates AffiliateService with agent (二级代理) lookup enabled.
+func ProvideAffiliateService(repo AffiliateRepository, settingService *SettingService, authCacheInvalidator APIKeyAuthCacheInvalidator, billingCacheService *BillingCacheService, agentRepo AgentRepository) *AffiliateService {
+	svc := NewAffiliateService(repo, settingService, authCacheInvalidator, billingCacheService)
+	svc.agentRepo = agentRepo
+	return svc
 }
 
 // IsEnabled reports whether the affiliate (邀请返利) feature is turned on.
@@ -298,8 +306,10 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 	if s == nil || s.repo == nil {
 		return infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "affiliate service unavailable")
 	}
-	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）
-	if !s.IsEnabled(ctx) {
+	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）。
+	// 代理的客户归属不受返利开关影响，要查到邀请人后才能判断。
+	enabled := s.IsEnabled(ctx)
+	if !enabled && s.agentRepo == nil {
 		return nil
 	}
 	if !isValidAffiliateCodeFormat(code) {
@@ -324,6 +334,15 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 	if inviterSummary == nil || inviterSummary.UserID <= 0 || inviterSummary.UserID == userID {
 		return ErrAffiliateCodeInvalid
 	}
+	if !enabled {
+		isAgent, err := s.agentRepo.IsActive(ctx, inviterSummary.UserID)
+		if err != nil {
+			return err
+		}
+		if !isAgent {
+			return nil
+		}
+	}
 
 	bound, err := s.repo.BindInviter(ctx, userID, inviterSummary.UserID)
 	if err != nil {
@@ -333,6 +352,61 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 		return ErrAffiliateAlreadyBound
 	}
 	return nil
+}
+
+// BindInviterOnSignup 给新注册用户绑定邀请人：先按邀请码，没绑上再按注册时访问的域名归到对应代理。
+func (s *AffiliateService) BindInviterOnSignup(ctx context.Context, userID int64, rawCode string) error {
+	codeErr := s.BindInviterByCode(ctx, userID, rawCode)
+
+	domain := signupDomainFromContext(ctx)
+	if domain == "" || s == nil || s.repo == nil || s.agentRepo == nil {
+		return codeErr
+	}
+	agentID, err := s.agentRepo.FindActiveByDomain(ctx, domain)
+	if err != nil {
+		if errors.Is(err, ErrAgentNotFound) {
+			return codeErr
+		}
+		return errors.Join(codeErr, err)
+	}
+	if agentID == userID {
+		return codeErr
+	}
+	// 已按邀请码绑定时 BindInviter 不会覆盖
+	_, err = s.repo.BindInviter(ctx, userID, agentID)
+	return errors.Join(codeErr, err)
+}
+
+// IsInvitedByAgent 判断用户的邀请人是否为代理。
+func (s *AffiliateService) IsInvitedByAgent(ctx context.Context, userID int64) (bool, error) {
+	if s == nil || s.agentRepo == nil {
+		return false, nil
+	}
+	return s.agentRepo.IsInvitedByAgent(ctx, userID)
+}
+
+// customerPaymentName 返回客户付款时显示的代理站名，空字符串表示用主站的。
+func (s *AffiliateService) customerPaymentName(ctx context.Context, userID int64) (string, error) {
+	if s == nil || s.agentRepo == nil {
+		return "", nil
+	}
+	site, err := s.agentRepo.CustomerSite(ctx, userID)
+	if err != nil || site == nil {
+		return "", err
+	}
+	return site.paymentName(), nil
+}
+
+type signupDomainContextKey struct{}
+
+// WithSignupDomain 记录注册请求访问的域名，供 BindInviterOnSignup 判断客户归属。
+func WithSignupDomain(ctx context.Context, host string) context.Context {
+	return context.WithValue(ctx, signupDomainContextKey{}, normalizeHost(host))
+}
+
+func signupDomainFromContext(ctx context.Context) string {
+	domain, _ := ctx.Value(signupDomainContextKey{}).(string)
+	return domain
 }
 
 func (s *AffiliateService) AccrueInviteRebate(ctx context.Context, inviteeUserID int64, baseRechargeAmount float64) (float64, error) {

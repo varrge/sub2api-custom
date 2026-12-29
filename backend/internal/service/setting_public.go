@@ -706,7 +706,10 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 	if err != nil {
 		return nil, err
 	}
+	return s.publicSettingsPayload(settings), nil
+}
 
+func (s *SettingService) publicSettingsPayload(settings *PublicSettings) *PublicSettingsInjectionPayload {
 	return &PublicSettingsInjectionPayload{
 		RegistrationEnabled:                 settings.RegistrationEnabled,
 		EmailVerifyEnabled:                  settings.EmailVerifyEnabled,
@@ -795,7 +798,7 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		AffiliateEnabled:                     settings.AffiliateEnabled,
 		RiskControlEnabled:                   settings.RiskControlEnabled,
 		AllowUserViewErrorRequests:           settings.AllowUserViewErrorRequests,
-	}, nil
+	}
 }
 
 // filterUserVisibleMenuItems filters out admin-only menu items from a raw JSON

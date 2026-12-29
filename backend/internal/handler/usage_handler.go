@@ -95,7 +95,7 @@ func (h *UsageHandler) userUsageLogs(c *gin.Context, records []service.UsageLog)
 	acceptLanguage := c.GetHeader("Accept-Language")
 	out := make([]dto.UsageLog, 0, len(records))
 	for i := range records {
-		item := dto.UsageLogFromService(&records[i]).Localized(acceptLanguage)
+		item := customerUsageLog(c.Request.Context(), h.apiKeyService, &records[i], acceptLanguage)
 		if records[i].ChannelID != nil && exposed[*records[i].ChannelID] {
 			item.ApplyResponseModel(&records[i])
 		}

@@ -70,6 +70,7 @@ func enterpriseDB(t *testing.T) (*sql.DB, *dbent.Client, *adminServiceImpl) {
  INSERT INTO month_card_freeze_policy(id) VALUES(TRUE);
  CREATE TABLE month_card_fixed_charge_reservations(id TEXT PRIMARY KEY,user_id BIGINT,expires_at TIMESTAMPTZ);
  CREATE TABLE enterprise_placeholder(id INT);
+ CREATE TABLE agents(user_id BIGINT PRIMARY KEY, status TEXT);
  CREATE TABLE month_card_billing_pending(user_id BIGINT);
  CREATE TABLE month_card_video_pending(user_id BIGINT,request_id TEXT,api_key_id BIGINT);
  CREATE TABLE usage_billing_dedup(api_key_id BIGINT,request_id TEXT);
@@ -353,4 +354,18 @@ func TestEnterpriseConversionBlocksUnsettledFixedCharges(t *testing.T) {
 	require.Empty(t, preview.Blockers)
 	_, err = svc.ConvertEnterprise(ctx, 1, 9, EnterpriseConvertInput{AccountType: AccountTypeEnterprise, ConversionRate: &rate, PreviewToken: preview.PreviewToken, OperationID: "fixed-cleared"})
 	require.NoError(t, err)
+}
+
+func TestEnterpriseConversionBlocksActiveAgents(t *testing.T) {
+	db, _, svc := enterpriseDB(t)
+	_, err := db.Exec("INSERT INTO agents(user_id,status) VALUES(1,'active')")
+	require.NoError(t, err)
+	preview, err := svc.PreviewEnterprise(t.Context(), 1, nil)
+	require.NoError(t, err)
+	require.Contains(t, preview.Blockers, "请先停用该账户的代理身份")
+	_, err = db.Exec("UPDATE agents SET status='disabled' WHERE user_id=1")
+	require.NoError(t, err)
+	preview, err = svc.PreviewEnterprise(t.Context(), 1, nil)
+	require.NoError(t, err)
+	require.Empty(t, preview.Blockers)
 }

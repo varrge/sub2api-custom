@@ -17,6 +17,7 @@ import imageGeneration from './imageGeneration'
 import videoGeneration from './videoGeneration'
 import supportTickets from './supportTickets'
 import modelKeyAccess from './modelKeyAccess'
+import agent from './agent'
 import admin from './admin'
 import misc from './misc'
 import enterpriseNav from './enterpriseNav'
@@ -49,6 +50,7 @@ export default {
   ...videoGeneration,
   ...supportTickets,
   ...modelKeyAccess,
+  ...agent,
   admin,
   ...misc,
   ...enterpriseNav,

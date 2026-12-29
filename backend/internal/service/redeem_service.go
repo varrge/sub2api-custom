@@ -570,10 +570,16 @@ func (s *RedeemService) redeem(ctx context.Context, userID int64, code string, r
 		return nil, unsupportedRedeemTypeError(redeemCode.Type)
 	}
 
-	// 提交事务
+	// 同一笔充值不能同时给代理计差价、给注册邀请人发返利。
 	if redeemCode.Type == RedeemTypeBalance && redeemCode.Value > 0 {
-		if err := invitation.CaptureAcquisition(txCtx, tx.Client(), redeemCode.ID, userID); err != nil {
-			return nil, fmt.Errorf("record registration invitation rebate: %w", err)
+		invitedByAgent, err := s.affiliateService.IsInvitedByAgent(txCtx, userID)
+		if err != nil {
+			return nil, fmt.Errorf("check agent inviter: %w", err)
+		}
+		if !invitedByAgent {
+			if err := invitation.CaptureAcquisition(txCtx, tx.Client(), redeemCode.ID, userID); err != nil {
+				return nil, fmt.Errorf("record registration invitation rebate: %w", err)
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {

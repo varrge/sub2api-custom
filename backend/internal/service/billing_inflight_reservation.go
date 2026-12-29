@@ -300,7 +300,7 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 //
 // 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
 // 开关关闭 / 简易模式 / 订阅模式 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
-// 仅当 Redis 明确判定 缓存余额 - 在途合计 < estimate（且已有在途请求）时返回 ErrInsufficientBalance。
+// Redis 检查已有在途请求的余额。叠加代理倍率时，首笔预留也要检查余额。
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
 }
@@ -381,6 +381,14 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 		return nil, nil
 	}
 
+	// Redis 的并发保护只在已有在途请求时拒绝。代理加价可能使第一笔就超过余额，
+	// 在这里额外检查，保留未加价用户的首笔放行行为。
+	if capped && estimate > balance && s.agentMarkups.ForCustomer(ctx, user.ID).forGroup(group) > 1 {
+		if QuantizeUsageBillingAmount(estimate) > QuantizeUsageBillingAmount(balance) {
+			return nil, ErrInsufficientBalance
+		}
+	}
+
 	ttl := defaultInflightReservationTTL
 	if cfg.TTLSeconds > 0 {
 		ttl = time.Duration(cfg.TTLSeconds) * time.Second
@@ -424,6 +432,8 @@ const (
 	InflightEstimateVideo
 	// InflightEstimateAudio 语音（tts/stt/realtime）：按 AudioMode/AudioUnits 计。
 	InflightEstimateAudio
+	// InflightEstimateAlphaSearch 使用 Codex 的单次网页搜索价格。
+	InflightEstimateAlphaSearch
 )
 
 // InflightEstimateRequest 单请求估算输入。
@@ -462,6 +472,7 @@ type inflightEstimateDeps struct {
 	resolver       *ModelPricingResolver
 	resolveMapping func(ctx context.Context, groupID int64, model string) ChannelMappingResult
 	userGroupRate  func(ctx context.Context, userID, groupID int64, groupDefault float64) float64
+	agentMarkups   func(context.Context, int64) AgentMarkups
 	// accountMappedModels 返回调度器可选账号对 model 的账号级映射结果（去重，不含 model 本身）。
 	// 准入时账号尚未选定，计费侧 billableModelWithFallback 会回退到实际转发模型（UpstreamModel，
 	// 即账号映射后的模型），因此这里取所有候选映射模型的最高估算。
@@ -565,18 +576,21 @@ func inflightPricingAt(ctx context.Context) time.Time {
 	return timezone.Now()
 }
 
-func (d inflightEstimateDeps) rates(ctx context.Context, apiKey *APIKey, pricingAt time.Time) (text, image float64) {
+func (d inflightEstimateDeps) baseRate(ctx context.Context, apiKey *APIKey, pricingAt time.Time, agentPricing bool) float64 {
 	rate := 1.0
 	if d.cfg != nil && d.cfg.Default.RateMultiplier > 0 {
 		rate = d.cfg.Default.RateMultiplier
 	}
 	if apiKey != nil && apiKey.GroupID != nil && apiKey.Group != nil {
 		rate = apiKey.Group.RateMultiplier
+		if agentPricing {
+			rate = apiKey.Group.BaseRateMultiplierAt(pricingAt)
+		}
 		if d.userGroupRate != nil && apiKey.User != nil {
 			rate = d.userGroupRate(ctx, apiKey.User.ID, *apiKey.GroupID, rate)
 		}
 	}
-	return computePeakAwareMultipliers(apiKey, rate, pricingAt)
+	return rate
 }
 
 func tokenCounts(cfg config.InflightReservationConfig, bodyBytes, maxTokens int) (int, int) {
@@ -825,6 +839,16 @@ func (d inflightEstimateDeps) estimate(ctx context.Context, apiKey *APIKey, req 
 		// 非计量请求（媒体状态查询、custom-voices 等）：无需预留，也不算「无法定价」。
 		return 0, true
 	}
+	var markups AgentMarkups
+	if d.agentMarkups != nil && (apiKey.Group == nil || !apiKey.Group.IsSubscriptionType()) {
+		markups = d.agentMarkups(ctx, apiKey.User.ID)
+	}
+	base, priced := d.estimateBase(ctx, apiKey, req, markups.Default > 0)
+	return base * markups.forGroup(apiKey.Group), priced
+}
+
+// 先估算主站价格，视频快照和组合分组选价后也只叠加一次代理倍率。
+func (d inflightEstimateDeps) estimateBase(ctx context.Context, apiKey *APIKey, req InflightEstimateRequest, agentPricing bool) (float64, bool) {
 	if req.Kind == InflightEstimateVideo && req.VideoPricingSnapshot != nil {
 		input, output := tokenCounts(inflightReservationCfg(d.cfg), req.BodyBytes, req.MaxTokens)
 		cost, err := req.VideoPricingSnapshot.calculate(ctx, d.billing, req.Model,
@@ -836,7 +860,17 @@ func (d inflightEstimateDeps) estimate(ctx context.Context, apiKey *APIKey, req 
 		return cost.ActualCost, true
 	}
 	pricingAt := inflightPricingAt(ctx)
-	textRate, imageRate := d.rates(ctx, apiKey, pricingAt)
+	baseRate := d.baseRate(ctx, apiKey, pricingAt, agentPricing)
+	if req.Kind == InflightEstimateAlphaSearch {
+		if agentPricing {
+			// 与 calculateOpenAIRecordUsageCost 一致，按次收取网页搜索费，不叠加 token 或高峰费用。
+			cost := d.billing.CalculateWebSearchCost(1, webSearchPricePerCallFromAPIKey(apiKey), baseRate)
+			return cost.ActualCost, true
+		}
+		// 主站保持原来的 token 和搜索附加费估算。
+		req.Kind = InflightEstimateToken
+	}
+	textRate, imageRate := computePeakAwareMultipliers(apiKey, baseRate, pricingAt)
 	if textRate <= 0 && imageRate <= 0 {
 		// 免费分组：不计费，也无需预留。
 		return 0, true
@@ -931,7 +965,7 @@ func inflightReservationCfg(cfg *config.Config) config.InflightReservationConfig
 }
 
 func (s *GatewayService) inflightEstimateDeps() inflightEstimateDeps {
-	d := inflightEstimateDeps{cfg: s.cfg, billing: s.billingService, resolver: s.resolver}
+	d := inflightEstimateDeps{cfg: s.cfg, billing: s.billingService, resolver: s.resolver, agentMarkups: s.agentMarkups.ForCustomer}
 	if s.channelService != nil {
 		d.resolveMapping = s.channelService.ResolveChannelMapping
 	}
@@ -968,7 +1002,7 @@ func (s *GatewayService) EstimateInflightReservation(ctx context.Context, apiKey
 }
 
 func (s *OpenAIGatewayService) inflightEstimateDeps() inflightEstimateDeps {
-	d := inflightEstimateDeps{cfg: s.cfg, billing: s.billingService, resolver: s.resolver}
+	d := inflightEstimateDeps{cfg: s.cfg, billing: s.billingService, resolver: s.resolver, agentMarkups: s.agentMarkups.ForCustomer}
 	if s.channelService != nil {
 		d.resolveMapping = s.channelService.ResolveChannelMapping
 	}

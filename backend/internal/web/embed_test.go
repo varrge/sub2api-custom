@@ -5,6 +5,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -532,6 +533,59 @@ func TestFrontendServer_NoStoreHeadersOnEveryHTMLPath(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 		assertNoStoreHTMLHeaders(t, w.Header())
 	})
+}
+
+type hostSettingsProvider struct {
+	mockSettingsProvider
+	hostErr error
+}
+
+func (p *hostSettingsProvider) GetHostSettingsForInjection(_ context.Context, host string) (any, error) {
+	if host != "shop.example.com" {
+		return nil, p.hostErr
+	}
+	return map[string]string{"site_name": "Shop </script>", "site_logo": "data:image/png;base64,c2hvcA=="}, p.hostErr
+}
+
+func TestFrontendServer_AgentDomainGetsItsOwnPage(t *testing.T) {
+	provider := &hostSettingsProvider{mockSettingsProvider: mockSettingsProvider{settings: map[string]string{"site_name": "Main"}}}
+	server, err := NewFrontendServer(provider)
+	require.NoError(t, err)
+	get := func(host string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "http://"+host+"/login", nil)
+		c.Set(middleware.CSPNonceKey, "nonce-1")
+		server.serveIndexHTML(c)
+		return w
+	}
+
+	// 主站页面有缓存，前后各访问一次，确认两边互不影响
+	for range 2 {
+		main := get("main.example.com")
+		require.Equal(t, http.StatusOK, main.Code)
+		require.Contains(t, main.Body.String(), "<title>Main - AI API Gateway</title>")
+		require.NotEmpty(t, main.Header().Get("ETag"))
+
+		shop := get("shop.example.com")
+		require.Equal(t, http.StatusOK, shop.Code)
+		body := shop.Body.String()
+		require.Contains(t, body, "<title>Shop &lt;/script&gt; - AI API Gateway</title>")
+		require.Contains(t, body, `<link rel="icon" href="data:image/png;base64,c2hvcA==" />`)
+		require.Contains(t, body, `<script nonce="nonce-1">window.__APP_CONFIG__=`)
+		require.NotContains(t, body, "Shop </script>", "站名不能截断脚本标签")
+		require.NotContains(t, body, "Main")
+		assertNoStoreHTMLHeaders(t, shop.Header())
+		require.Empty(t, shop.Header().Get("ETag"), "不能带主站的 ETag，否则浏览器会复用主站页面")
+	}
+	require.Equal(t, 1, provider.called, "主站页面仍然只渲染一次")
+
+	provider.hostErr = errors.New("db down")
+	unavailable := get("shop.example.com")
+	require.Equal(t, http.StatusServiceUnavailable, unavailable.Code)
+	assertNoStoreHTMLHeaders(t, unavailable.Header())
+	require.Empty(t, unavailable.Header().Get("ETag"))
+	require.NotContains(t, unavailable.Body.String(), "Main")
 }
 
 func TestFrontendServer_InvalidateCache(t *testing.T) {

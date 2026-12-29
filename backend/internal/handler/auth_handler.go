@@ -27,6 +27,7 @@ type AuthHandler struct {
 	redeemService        *service.RedeemService
 	totpService          *service.TotpService
 	userAttributeService *service.UserAttributeService
+	agentService         *service.AgentService
 
 	dingTalkClientInstance *DingTalkClient
 	dingTalkClientMu       sync.Mutex
@@ -440,6 +441,7 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 	type UserResponse struct {
 		userProfileResponse
 		RunMode string `json:"run_mode"`
+		IsAgent bool   `json:"is_agent"`
 	}
 
 	runMode := config.RunModeStandard
@@ -447,9 +449,18 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		runMode = h.cfg.RunMode
 	}
 
+	isAgent := false
+	if h.agentService != nil {
+		// 只影响是否显示"代理中心"菜单，查询失败不应阻断登录
+		if isAgent, err = h.agentService.IsAgent(c.Request.Context(), subject.UserID); err != nil {
+			slog.Warn("[Agent] 查询代理身份失败", "user_id", subject.UserID, "error", err)
+		}
+	}
+
 	response.Success(c, UserResponse{
 		userProfileResponse: userProfileResponseFromService(user, identities),
 		RunMode:             runMode,
+		IsAgent:             isAgent,
 	})
 }
 

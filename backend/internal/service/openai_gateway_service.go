@@ -484,6 +484,7 @@ type OpenAIGatewayService struct {
 	httpUpstream          HTTPUpstream
 	seedanceImageStorage  ImageStorageResolver
 	pluginManager         *PluginManager
+	agentMarkups          *agentMarkupResolver
 	deferredService       *DeferredService
 	openAITokenProvider   *OpenAITokenProvider
 	grokTokenProvider     *GrokTokenProvider

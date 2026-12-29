@@ -15,6 +15,7 @@ import (
 // AnnouncementHandler handles user announcement operations
 type AnnouncementHandler struct {
 	announcementService *service.AnnouncementService
+	agentService        *service.AgentService
 }
 
 // NewAnnouncementHandler creates a new user announcement handler
@@ -35,7 +36,11 @@ func (h *AnnouncementHandler) List(c *gin.Context) {
 
 	unreadOnly := parseBoolQuery(c.Query("unread_only"))
 
-	items, err := h.announcementService.ListForUser(c.Request.Context(), subject.UserID, unreadOnly)
+	// 代理有自己的品牌时，代理域名上只显示代理的公告
+	items, onAgentSite, err := h.agentService.ListSiteAnnouncements(c.Request.Context(), c.Request.Host, subject.UserID, unreadOnly)
+	if !onAgentSite {
+		items, err = h.announcementService.ListForUser(c.Request.Context(), subject.UserID, unreadOnly)
+	}
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -63,7 +68,11 @@ func (h *AnnouncementHandler) MarkRead(c *gin.Context) {
 		return
 	}
 
-	if err := h.announcementService.MarkRead(c.Request.Context(), subject.UserID, announcementID); err != nil {
+	onAgentSite, err := h.agentService.MarkSiteAnnouncementRead(c.Request.Context(), c.Request.Host, subject.UserID, announcementID)
+	if !onAgentSite {
+		err = h.announcementService.MarkRead(c.Request.Context(), subject.UserID, announcementID)
+	}
+	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}

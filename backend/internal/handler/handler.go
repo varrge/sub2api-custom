@@ -41,6 +41,7 @@ type AdminHandlers struct {
 	PromptAudit            *securityaudit.PromptAdminHandler
 	Payment                *admin.PaymentHandler
 	Affiliate              *admin.AffiliateHandler
+	Agent                  *admin.AgentHandler
 	Compliance             *admin.ComplianceHandler
 	AuditLog               *admin.AuditLogHandler
 }
@@ -79,6 +80,7 @@ type Handlers struct {
 	MCPOAuth            *MCPOAuthHandler
 	Invitation          *InvitationHandler
 	IPBans              *IPBanHandler
+	Agent               *AgentHandler
 }
 
 // BuildInfo contains build-time information

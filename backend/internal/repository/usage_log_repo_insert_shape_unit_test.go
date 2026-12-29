@@ -116,20 +116,24 @@ func TestUsageLogStaticInsertShape_PlaceholdersMatchArgTypes(t *testing.T) {
 }
 
 // TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring 把 upstream_request_id 钉在
-// session_id 之前，与参数类型表保持同位；缺失时落 NULL 而不是空串。
+// agent_markup 和 session_id 之前，与参数类型表保持同位；缺失时落 NULL 而不是空串。
 func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 	upstreamRequestID := "req_upstream_123"
+	markup := 1.2
 	prepared := prepareUsageLogInsert(&service.UsageLog{
 		UserID:            1,
 		APIKeyID:          2,
 		RequestID:         "client:wiring",
 		Model:             "gpt-5",
+		AgentMarkup:       &markup,
 		UpstreamRequestID: &upstreamRequestID,
 		CreatedAt:         time.Now().UTC(),
 	})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
 
-	idx := len(prepared.args) - 6
+	idx := len(prepared.args) - 7
+	require.Equal(t, &markup, prepared.args[idx+1])
+	require.Equal(t, "numeric", usageLogInsertArgTypes[idx+1])
 	arg, ok := prepared.args[idx].(sql.NullString)
 	require.True(t, ok, "upstream_request_id arg should be sql.NullString, got %T", prepared.args[idx])
 	require.True(t, arg.Valid)

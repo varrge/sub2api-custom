@@ -763,6 +763,7 @@ const flagMCP = makeSidebarFlag(FeatureFlags.mcp)
 const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
 const flagAdminPayment = () => adminSettingsStore.paymentEnabled
 const flagBatchImageAccess = () => canUseBatchImage.value
+const flagAgent = () => authStore.user?.is_agent === true
 const flagImageGenerationAccess = () => flagImageGeneration() && canUseImageGeneration.value
 
 // 简易模式不显示管理员的个人区，两种布局仍使用相同的渠道入口和开关。
@@ -801,6 +802,7 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
     { path: '/activities/box', label: t('nav.box'), icon: GiftIcon, hideInSimpleMode: true, featureFlag: flagNativeBoxEntry },
     { path: '/activities/double11', label: t('activityCampaignsNav'), icon: GiftIcon, hideInSimpleMode: true, featureFlag: flagActivityCampaigns },
     { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliate },
+    { path: '/agent', label: t('nav.agentCenter'), icon: PriceTagIcon, hideInSimpleMode: true, featureFlag: flagAgent },
     { path: '/profile', label: t('nav.profile'), icon: UserIcon },
     { path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon, featureFlag: flagMCP },
     ...customMenuItemsForUser.value.map((item): NavItem => ({
@@ -918,6 +920,7 @@ const adminNavItems = computed((): NavItem[] => {
         { path: '/admin/affiliates/transfers', label: t('nav.affiliateTransferRecords'), icon: CreditCardIcon },
       ],
     },
+    { path: '/admin/agents', label: t('nav.agentManagement'), icon: PriceTagIcon, hideInSimpleMode: true },
     {
       path: '/admin/orders',
       label: t('nav.orderManagement'),
@@ -1126,6 +1129,15 @@ watch(
     if (v) {
       adminSettingsStore.fetch()
     }
+  },
+  { immediate: true }
+)
+
+// 登录和修改资料的响应里没有 is_agent，缺了就补查一次，否则"代理中心"菜单要等到下次自动刷新才出现
+watch(
+  () => authStore.isAuthenticated && authStore.user?.is_agent === undefined,
+  (missing) => {
+    if (missing) authStore.refreshUser().catch(() => undefined)
   },
   { immediate: true }
 )

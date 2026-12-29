@@ -209,6 +209,41 @@ func TestNativeInvitationServiceLifecycle(t *testing.T) {
 		cancelRequest()
 	}
 
+	t.Run("first payment only rewards a non-agent inviter", func(t *testing.T) {
+		agents := repository.NewAgentRepository(client)
+		agent := makeUser(service.RoleUser)
+		require.NoError(t, agents.Create(ctx, service.AgentCreateInput{UserID: agent.ID, Domain: "shop.example.test", CostRate: 0.8}))
+		settingService := service.NewSettingService(settings, cfg)
+		affiliate := service.ProvideAffiliateService(affiliates, settingService, nil, nil, agents)
+		signup := service.NewAuthService(client, users, codes, invitationTokenCache{}, cfg,
+			settingService, nil, nil, nil, nil, nil, affiliate, quotaRepo)
+		redeem := service.NewRedeemService(codes, users, nil, nil, nil, client, nil, affiliate)
+		for _, tc := range []struct {
+			host        string
+			wantRebates int
+		}{{"shop.example.test", 0}, {"main.example.test", 1}} {
+			inviter := makeUser(service.RoleUser)
+			invite, err := store.Apply(ctx, inviter.ID, uuid.NewString())
+			require.NoError(t, err)
+			_, customer, err := signup.RegisterWithVerification(service.WithSignupDomain(ctx, tc.host),
+				uuid.NewString()+"@example.test", "Password123!", "", "", invite.Code, "")
+			require.NoError(t, err)
+			byAgent, err := affiliate.IsInvitedByAgent(ctx, customer.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantRebates == 0, byAgent)
+			code := createBalanceCode(20)
+			_, err = db.ExecContext(ctx, `INSERT INTO payment_orders
+				(user_id,amount,pay_amount,recharge_code,status,paid_at,expires_at,provider_snapshot,out_trade_no)
+				VALUES($1,20,60,$2,'RECHARGING',NOW(),NOW()+INTERVAL '1 hour','{"currency":"CNY"}',$2)`, customer.ID, code.Code)
+			require.NoError(t, err)
+			_, err = redeem.Redeem(service.ContextSkipRedeemAffiliate(ctx), customer.ID, code.Code)
+			require.NoError(t, err)
+			var count int
+			require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM native_invitation_rebates WHERE invitee_id=$1", customer.ID).Scan(&count))
+			require.Equal(t, tc.wantRebates, count, tc.host)
+		}
+	})
+
 	t.Run("enterprise registration and topup have no native or legacy rebate", func(t *testing.T) {
 		enterprise := makeUser(service.RoleUser)
 		_, err := db.ExecContext(ctx, `UPDATE users SET account_type='enterprise' WHERE id=$1`, enterprise.ID)

@@ -8,14 +8,18 @@ import (
 	"net/http"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/Wei-Shaw/sub2api/internal/tutorial"
 	"github.com/gin-gonic/gin"
 )
 
-type TutorialHandler struct{ store *tutorial.Store }
+type TutorialHandler struct {
+	store    *tutorial.Store
+	settings *service.SettingService
+}
 
-func NewTutorialHandler(db *sql.DB) *TutorialHandler {
-	return &TutorialHandler{store: tutorial.NewStore(db)}
+func NewTutorialHandler(db *sql.DB, settings *service.SettingService) *TutorialHandler {
+	return &TutorialHandler{store: tutorial.NewStore(db), settings: settings}
 }
 func tutorialResult(c *gin.Context, value any, err error) {
 	c.Header("Cache-Control", "private, no-store")
@@ -34,6 +38,11 @@ func tutorialResult(c *gin.Context, value any, err error) {
 }
 func (h *TutorialHandler) Get(c *gin.Context) {
 	result, err := h.store.Get(c.Request.Context(), false)
+	// 自定义线路和文章可能带主站地址。前端仍可按当前域名生成配置示例。
+	if err == nil && h.settings != nil && h.settings.IsBrandedHost(c.Request.Context(), c.Request.Host) {
+		result.Routes = []tutorial.Route{}
+		result.Articles = []tutorial.Article{}
+	}
 	tutorialResult(c, result, err)
 }
 func (h *TutorialHandler) AdminGet(c *gin.Context) {

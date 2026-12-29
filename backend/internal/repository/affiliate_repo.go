@@ -936,25 +936,7 @@ func queryAffiliateRecordCount(ctx context.Context, client affiliateQueryExecer,
 }
 
 func (r *affiliateRepository) withTx(ctx context.Context, fn func(txCtx context.Context, txClient *dbent.Client) error) error {
-	if tx := dbent.TxFromContext(ctx); tx != nil {
-		return fn(ctx, tx.Client())
-	}
-
-	tx, err := r.client.Tx(ctx)
-	if err != nil {
-		return fmt.Errorf("begin affiliate transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	txCtx := dbent.NewTxContext(ctx, tx)
-	if err := fn(txCtx, tx.Client()); err != nil {
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit affiliate transaction: %w", err)
-	}
-	return nil
+	return withEntTx(ctx, r.client, fn)
 }
 
 func ensureUserAffiliateWithClient(ctx context.Context, client affiliateQueryExecer, userID int64) (*service.AffiliateSummary, error) {

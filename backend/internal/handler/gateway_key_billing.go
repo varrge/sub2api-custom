@@ -47,6 +47,7 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 	}
 	if apiKey.MultiGroupEnabled || len(apiKey.GroupIDs) > 1 {
 		now := timezone.Now()
+		markups := h.apiKeyService.AgentMarkups(c.Request.Context(), apiKey.UserID)
 		groups := make([]gin.H, 0, len(apiKey.Groups))
 		for _, group := range apiKey.Groups {
 			selected := apiKey.ForGroup(group)
@@ -55,6 +56,8 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 				h.errorResponse(c, 503, "api_error", "Billing information is unavailable")
 				return
 			}
+			selected.Group = markups.PriceGroup(group)
+			rate = markups.PriceRate(rate, group.ID, group.SubscriptionType)
 			groups = append(groups, gin.H{"group_id": group.ID, "name": group.Name, "platform": group.Platform, "subscription_type": group.SubscriptionType, "billing": h.buildKeyBillingInfo(c, selected, rate, now)})
 		}
 		c.Header("Cache-Control", "no-store")
@@ -77,8 +80,13 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 		return
 	}
 
+	markups := h.apiKeyService.AgentMarkups(c.Request.Context(), apiKey.UserID)
+	resolvedRate = markups.PriceRate(resolvedRate, *apiKey.GroupID, apiKey.Group.SubscriptionType)
+	pricedKey := *apiKey
+	pricedKey.Group = markups.PriceGroup(apiKey.Group)
+
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, h.buildKeyBillingInfo(c, apiKey, resolvedRate, now))
+	c.JSON(http.StatusOK, h.buildKeyBillingInfo(c, &pricedKey, resolvedRate, now))
 }
 
 func (h *GatewayHandler) buildKeyBillingInfo(c *gin.Context, apiKey *service.APIKey, resolvedRate float64, now time.Time) keyBillingInfoResponse {

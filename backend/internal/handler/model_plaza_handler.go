@@ -142,7 +142,9 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	var restrictPublicGroups bool
 	var userRates map[int64]float64
 	var enterpriseRates map[int64]float64
+	var markups service.AgentMarkups
 	if authed {
+		markups = h.apiKeyService.AgentMarkups(c.Request.Context(), subject.UserID)
 		allowedGroups, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
 		if err != nil {
 			// 可见性数据拿不到时不能静默降级成匿名视图（会错漏专属分组），直接报错。
@@ -160,6 +162,8 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 			response.ErrorFrom(c, err)
 			return
 		}
+	} else {
+		markups = h.apiKeyService.AgentMarkupsForHost(c.Request.Context(), c.Request.Host)
 	}
 
 	visible := filterPlazaVisibleGroups(groups, allowedGroups, restrictPublicGroups)
@@ -169,9 +173,18 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	c.Writer.Header().Add("Vary", "Accept-Language")
 	out := toLocalizedModelPlazaGroups(visible, userRates, c.GetHeader("Accept-Language"))
 	for i := range out {
-		if rate, ok := enterpriseRates[out[i].ID]; ok {
-			out[i].EnterpriseRateMultiplier = &rate
+		group := &out[i]
+		group.RateMultiplier = markups.PriceRate(group.RateMultiplier, group.ID, group.SubscriptionType)
+		group.ImageRateMultiplier = markups.PriceRate(group.ImageRateMultiplier, group.ID, group.SubscriptionType)
+		group.VideoRateMultiplier = markups.PriceRate(group.VideoRateMultiplier, group.ID, group.SubscriptionType)
+		group.TemporaryRateMultiplier = markups.PriceRate(group.TemporaryRateMultiplier, group.ID, group.SubscriptionType)
+		if rate, ok := enterpriseRates[group.ID]; ok {
+			group.EnterpriseRateMultiplier = &rate
 		}
+	}
+	// 主站自定义 Markdown 可能包含主站品牌、价格及外链。
+	if rt.Description != "" && h.settingService.IsBrandedHost(c.Request.Context(), c.Request.Host) {
+		rt.Description = ""
 	}
 	response.Success(c, modelPlazaResponse{
 		Description: rt.Description,

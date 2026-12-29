@@ -8,6 +8,7 @@ import audit from './audit'
 import ipBans from './ipBans'
 import promptAudit from './promptAudit'
 import plugins from './plugins'
+import agents from './agents'
 
 export default {
   ...overview,
@@ -20,4 +21,5 @@ export default {
   ...ipBans,
   ...promptAudit,
   ...plugins,
+  ...agents,
 }

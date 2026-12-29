@@ -392,6 +392,7 @@ func (s *NotificationEmailService) Send(ctx context.Context, input NotificationE
 		}
 	}
 
+	ctx = s.emailService.withCustomerSite(ctx, input.UserID)
 	locale := normalizeNotificationLocale(input.Locale)
 	if strings.TrimSpace(input.Locale) == "" {
 		locale = s.ResolveRecipientLocale(ctx, input.UserID, recipient)
@@ -571,14 +572,10 @@ func (s *NotificationEmailService) runtimeVariables(ctx context.Context, event, 
 }
 
 func (s *NotificationEmailService) siteName(ctx context.Context) string {
-	if s == nil || s.settingRepo == nil {
+	if s == nil {
 		return defaultSiteName
 	}
-	name, err := s.settingRepo.GetValue(ctx, SettingKeySiteName)
-	if err != nil || strings.TrimSpace(name) == "" {
-		return defaultSiteName
-	}
-	return strings.TrimSpace(name)
+	return emailSiteName(ctx, s.settingRepo)
 }
 
 func (s *NotificationEmailService) baseURL(ctx context.Context) string {
@@ -601,6 +598,9 @@ func (s *NotificationEmailService) buildUnsubscribeURL(ctx context.Context, emai
 	}
 	path := "/api/v1/settings/email-unsubscribe?token=" + url.QueryEscape(token)
 	baseURL := s.baseURL(ctx)
+	if site := emailSiteFromContext(ctx); site != nil {
+		return site.url(baseURL, path), nil
+	}
 	if baseURL == "" {
 		return path, nil
 	}

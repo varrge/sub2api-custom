@@ -127,6 +127,7 @@ func provideCleanup(
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
 	geminiCachedContent *service.GeminiCachedContentService,
+	agentSettlement *service.AgentSettlementService,
 	batchImageCleanup *service.BatchImageCleanupService,
 	batchImageWorker *service.BatchImageWorkerRuntime,
 	pricing *service.PricingService,
@@ -184,6 +185,7 @@ func provideCleanup(
 		usageCleanup,
 		idempotencyCleanup,
 		geminiCachedContent,
+		agentSettlement,
 		batchImageCleanup,
 		batchImageWorker,
 		pricing,
@@ -246,6 +248,7 @@ func provideAppLifecycle(
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
 	geminiCachedContent *service.GeminiCachedContentService,
+	agentSettlement *service.AgentSettlementService,
 	batchImageCleanup *service.BatchImageCleanupService,
 	batchImageWorker *service.BatchImageWorkerRuntime,
 	pricing *service.PricingService,
@@ -367,6 +370,10 @@ func provideAppLifecycle(
 			if usageCleanup != nil {
 				usageCleanup.Stop()
 			}
+			return nil
+		}},
+		{"AgentSettlementService", func() error {
+			agentSettlement.Stop()
 			return nil
 		}},
 		{"IdempotencyCleanupService", func() error {

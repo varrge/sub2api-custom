@@ -303,6 +303,7 @@ func (s *BatchImageSettlementService) recordUsageLog(ctx context.Context, job *B
 		TotalCost:             baseCost,
 		ActualCost:            actualCost,
 		RateMultiplier:        rate,
+		AgentMarkup:           job.AgentMarkup,
 		AccountRateMultiplier: &accountRateMultiplier,
 		BillingType:           BillingTypeBalance,
 		RequestType:           RequestTypeSync,

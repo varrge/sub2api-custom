@@ -1018,6 +1018,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	accountRateMultiplier := account.BillingRateMultiplier()
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
+	s.agentMarkups.applyToUsage(ctx, user, apiKey.Group, cost, usageLog)
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
 	// 账号统计成本回落 total_cost（官方存储价）。
@@ -1196,7 +1197,13 @@ func (s *GatewayService) QuoteUsageCosts(ctx context.Context, input *RecordUsage
 	if cost == nil {
 		return 0, 0
 	}
-	return cost.TotalCost, cost.ActualCost
+	// 报价仅用于预留，最终扣费会重新计算；账号成本使用未加价的原价。
+	customerID := input.APIKey.UserID
+	if user != nil {
+		customerID = user.ID
+	}
+	markup := s.agentMarkups.ForCustomer(ctx, customerID).forGroup(input.APIKey.Group)
+	return cost.TotalCost, cost.ActualCost * markup
 }
 
 // addCacheStorageToAccountStatsCost 把显式缓存存储费按官方价叠加到账号统计成本。

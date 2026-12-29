@@ -38,7 +38,9 @@ func TestUsageLogSharedCreditPostgres(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
 	// Include SQL-only usage fields absent from Ent, using the insert column types.
-	columns := strings.Split(usageLogSelectColumns, ",")
+	// agent_markup is written for settlement but not projected in customer usage queries.
+	insertColumns := strings.Replace(usageLogSelectColumns, "upstream_request_id, session_id", "upstream_request_id, agent_markup, session_id", 1)
+	columns := strings.Split(insertColumns, ",")
 	definitions := []string{"id BIGSERIAL PRIMARY KEY"}
 	for i, typ := range usageLogInsertArgTypes {
 		if strings.TrimSpace(columns[i+1]) == "service_tier_free" {

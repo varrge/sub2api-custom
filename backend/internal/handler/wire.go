@@ -54,6 +54,7 @@ func ProvideAdminHandlers(
 	promptAuditHandler *securityaudit.PromptAdminHandler,
 	paymentHandler *admin.PaymentHandler,
 	affiliateHandler *admin.AffiliateHandler,
+	agentHandler *admin.AgentHandler,
 	complianceHandler *admin.ComplianceHandler,
 	auditLogHandler *admin.AuditLogHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
@@ -102,6 +103,7 @@ func ProvideAdminHandlers(
 		PromptAudit:            promptAuditHandler,
 		Payment:                paymentHandler,
 		Affiliate:              affiliateHandler,
+		Agent:                  agentHandler,
 		Compliance:             complianceHandler,
 		AuditLog:               auditLogHandler,
 	}
@@ -229,10 +231,14 @@ func ProvideHandlers(
 	supportTicketHandler *SupportTicketHandler,
 	invitationHandler *InvitationHandler,
 	ipBanHandler *IPBanHandler,
+	agentHandler *AgentHandler,
+	agentService *service.AgentService,
 	_ *service.IdempotencyCoordinator,
 	_ *service.IdempotencyCleanupService,
 	_ *service.OpenAIQuotaAutoResetService,
 ) *Handlers {
+	authHandler.agentService = agentService
+	announcementHandler.agentService = agentService
 	return &Handlers{
 		ActivityLeaderboard: activityLeaderboardHandler,
 		ActivityCampaigns:   activityCampaignHandler,
@@ -266,6 +272,7 @@ func ProvideHandlers(
 		MCPOAuth:            mcpOAuthHandler,
 		Invitation:          invitationHandler,
 		IPBans:              ipBanHandler,
+		Agent:               agentHandler,
 	}
 }
 
@@ -303,6 +310,7 @@ var ProviderSet = wire.NewSet(
 	NewAsyncImageHandler,
 	ProvideBatchImageHandler,
 	NewSupportTicketHandler,
+	NewAgentHandler,
 
 	// Admin handlers
 	admin.NewDashboardHandler,
@@ -338,6 +346,7 @@ var ProviderSet = wire.NewSet(
 	admin.NewContentModerationHandler,
 	admin.NewPaymentHandler,
 	admin.NewAffiliateHandler,
+	admin.NewAgentHandler,
 	admin.NewComplianceHandler,
 	admin.NewAuditLogHandler,
 

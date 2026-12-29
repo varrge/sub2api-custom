@@ -487,7 +487,7 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 		return nil, infraerrors.ServiceUnavailable("PAYMENT_PROVIDER_MISCONFIGURED", "provider_misconfigured").
 			WithMetadata(map[string]string{"provider": sel.ProviderKey, "instance_id": sel.InstanceID})
 	}
-	subject := s.buildPaymentSubject(plan, limitAmount, cfg, sel)
+	subject := s.paymentSubject(ctx, order.UserID, plan, limitAmount, cfg, sel)
 	outTradeNo := order.OutTradeNo
 	canonicalReturnURL, err := CanonicalizeReturnURL(req.ReturnURL, req.SrcHost, req.SrcURL)
 	if err != nil {
@@ -604,6 +604,21 @@ func selectedInstanceSupportedTypes(sel *payment.InstanceSelection) string {
 		return ""
 	}
 	return sel.SupportedTypes
+}
+
+// paymentSubject 生成支付页显示的商品名。代理客户的订单只带代理站名，不带主站配置的前后缀和套餐商品名。
+func (s *PaymentService) paymentSubject(ctx context.Context, userID int64, plan *dbent.SubscriptionPlan, limitAmount float64, cfg *PaymentConfig, sel *payment.InstanceSelection) string {
+	siteName, err := s.affiliateService.customerPaymentName(ctx, userID)
+	if err != nil {
+		slog.Warn("[Agent] 查询客户所属代理站失败，支付商品名改用主站的", "user_id", userID, "error", err)
+	}
+	if siteName == "" {
+		return s.buildPaymentSubject(plan, limitAmount, cfg, sel)
+	}
+	if plan != nil {
+		plan = &dbent.SubscriptionPlan{Name: plan.Name, ProductName: plan.Name}
+	}
+	return s.buildPaymentSubject(plan, limitAmount, &PaymentConfig{ProductNamePrefix: siteName}, sel)
 }
 
 func (s *PaymentService) buildPaymentSubject(plan *dbent.SubscriptionPlan, limitAmount float64, cfg *PaymentConfig, sel *payment.InstanceSelection) string {

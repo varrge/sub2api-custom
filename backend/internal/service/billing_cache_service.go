@@ -110,6 +110,7 @@ type subscriptionCacheInvalidationPubSub interface {
 // BillingCacheService 计费缓存服务
 // 负责余额和订阅数据的缓存管理，提供高性能的计费资格检查
 type BillingCacheService struct {
+	agentMarkups          *agentMarkupResolver
 	sharedCreditStore     *sharedcredit.Store
 	monthCardStore        *monthcard.Store
 	cache                 BillingCache

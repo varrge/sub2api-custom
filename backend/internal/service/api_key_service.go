@@ -328,6 +328,7 @@ type APIKeyService struct {
 	cache                     APIKeyCache
 	rateLimitCacheInvalid     RateLimitCacheInvalidator // optional: invalidate Redis rate limit cache
 	concurrencyService        *ConcurrencyService
+	agentMarkups              *agentMarkupResolver
 	cfg                       *config.Config
 	authCacheL1               *ristretto.Cache
 	authNegativeCacheL1       *ristretto.Cache
@@ -1206,7 +1207,7 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 		}
 	}
 
-	// 过滤出用户有权限的分组
+	// 多分组路由和后台共用此目录，保留主站价格，客户倍率由用户侧接口叠加。
 	availableGroups := make([]Group, 0)
 	for _, group := range allGroups {
 		if s.canUserBindGroupInternal(user, &group, subscribedGroupIDs) {
@@ -1284,7 +1285,38 @@ func (s *APIKeyService) GetUserGroupRates(ctx context.Context, userID int64) (ma
 	if err != nil {
 		return nil, fmt.Errorf("get user group rates: %w", err)
 	}
-	return rates, nil
+	markups := s.AgentMarkups(ctx, userID)
+	if markups.Default == 0 || len(rates) == 0 {
+		return rates, nil
+	}
+	// 订阅分组不叠加代理倍率，要查出分组类型才能区分
+	groups, err := s.groupRepo.ListActive(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list active groups: %w", err)
+	}
+	priced := make(map[int64]float64, len(rates))
+	for i := range groups {
+		if rate, ok := rates[groups[i].ID]; ok {
+			priced[groups[i].ID] = markups.PriceRate(rate, groups[i].ID, groups[i].SubscriptionType)
+		}
+	}
+	return priced, nil
+}
+
+// AgentMarkups 返回用户所属代理的售价倍率，给用户看的价格都要叠加它。
+func (s *APIKeyService) AgentMarkups(ctx context.Context, userID int64) AgentMarkups {
+	if s == nil {
+		return AgentMarkups{}
+	}
+	return s.agentMarkups.ForCustomer(ctx, userID)
+}
+
+// AgentMarkupsForHost 给还没登录的访客用：在代理站上看到的应该是代理的售价。
+func (s *APIKeyService) AgentMarkupsForHost(ctx context.Context, host string) AgentMarkups {
+	if s == nil {
+		return AgentMarkups{}
+	}
+	return s.agentMarkups.ForHost(ctx, host)
 }
 
 // CheckAPIKeyQuotaAndExpiry checks if the API key is valid for use (not expired, quota not exhausted)

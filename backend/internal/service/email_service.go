@@ -109,6 +109,7 @@ type EmailService struct {
 	settingRepo              SettingRepository
 	cache                    EmailCache
 	notificationEmailService *NotificationEmailService
+	agentSites               *agentSiteResolver // 二级代理客户的邮件用代理站的品牌，由 ProvideAgentService 注入
 }
 
 // NewEmailService 创建邮件服务实例
@@ -188,6 +189,9 @@ func (s *EmailService) SendEmail(ctx context.Context, to, subject, body string) 
 	config, err := s.GetSMTPConfig(ctx)
 	if err != nil {
 		return err
+	}
+	if site := emailSiteFromContext(ctx); site != nil && site.SiteName != "" {
+		config.FromName = site.SiteName
 	}
 	return s.SendEmailWithConfig(config, to, subject, body)
 }

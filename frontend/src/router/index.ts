@@ -322,6 +322,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/agent',
+    name: 'Agent',
+    component: () => import('@/views/user/AgentView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Agent Center',
+      titleKey: 'nav.agentCenter',
+      descriptionKey: 'agent.description'
+    }
+  },
+  {
     path: '/available-channels',
     name: 'UserAvailableChannels',
     component: () => import('@/views/user/AvailableChannelsView.vue'),
@@ -871,6 +883,18 @@ const routes: RouteRecordRaw[] = [
       title: 'Affiliate Transfer Records',
       titleKey: 'nav.affiliateTransferRecords',
       descriptionKey: 'admin.affiliates.transfersDescription'
+    }
+  },
+  {
+    path: '/admin/agents',
+    name: 'AdminAgents',
+    component: () => import('@/views/admin/AgentsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Agents',
+      titleKey: 'nav.agentManagement',
+      descriptionKey: 'admin.agents.description'
     }
   },
 

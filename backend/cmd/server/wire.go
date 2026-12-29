@@ -103,6 +103,7 @@ func provideCleanup(
 	subscriptionExpiry *service.SubscriptionExpiryService,
 	usageCleanup *service.UsageCleanupService,
 	idempotencyCleanup *service.IdempotencyCleanupService,
+	agentSettlement *service.AgentSettlementService,
 	batchImageCleanup *service.BatchImageCleanupService,
 	batchImageWorker *service.BatchImageWorkerRuntime,
 	pricing *service.PricingService,
@@ -234,6 +235,10 @@ func provideCleanup(
 				if usageCleanup != nil {
 					usageCleanup.Stop()
 				}
+				return nil
+			}},
+			{"AgentSettlementService", func() error {
+				agentSettlement.Stop()
 				return nil
 			}},
 			{"IdempotencyCleanupService", func() error {

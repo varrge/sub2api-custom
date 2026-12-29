@@ -168,6 +168,8 @@ export default {
     affiliateInviteRecords: 'Invite Records',
     affiliateRebateRecords: 'Rebate Records',
     affiliateTransferRecords: 'Transfer Records',
+    agentCenter: 'Agent Center',
+    agentManagement: 'Agents',
     profile: 'Profile',
     users: 'Users',
     groups: 'Groups',

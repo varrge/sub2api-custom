@@ -10,6 +10,7 @@ import (
 	"fmt"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"html"
 	"image"
 	"image/color"
 	stddraw "image/draw"
@@ -1276,12 +1277,8 @@ func saveNotifyVerifyCode(ctx context.Context, cache EmailCache, email, code str
 
 // sendNotifyVerifyEmail builds and sends the verification email.
 func (s *UserService) sendNotifyVerifyEmail(ctx context.Context, emailService *EmailService, userID int64, email, code, locale string) error {
-	siteName := "Sub2API"
-	if s.settingRepo != nil {
-		if name, err := s.settingRepo.GetValue(ctx, SettingKeySiteName); err == nil && name != "" {
-			siteName = name
-		}
-	}
+	ctx = emailService.withCustomerSite(ctx, userID)
+	siteName := emailSiteName(ctx, s.settingRepo)
 	if emailService.notificationEmailService != nil {
 		if err := emailService.notificationEmailService.Send(ctx, NotificationEmailSendInput{
 			Event:          NotificationEmailEventNotificationEmailVerifyCode,
@@ -1459,5 +1456,5 @@ const notifyVerifyEmailTemplate = `<!DOCTYPE html>
 
 // buildNotifyVerifyEmailBody builds the HTML email body for notify email verification.
 func buildNotifyVerifyEmailBody(code, siteName string) string {
-	return fmt.Sprintf(notifyVerifyEmailTemplate, siteName, code)
+	return fmt.Sprintf(notifyVerifyEmailTemplate, html.EscapeString(siteName), code)
 }

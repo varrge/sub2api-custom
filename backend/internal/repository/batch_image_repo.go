@@ -748,7 +748,7 @@ INSERT INTO batch_image_jobs (
     estimated_cost, hold_amount, actual_cost,
     base_unit_price, group_rate_multiplier, account_rate_multiplier,
     batch_discount_multiplier, hold_multiplier, billable_unit_price, hold_unit_price,
-    pricing_snapshot_version,
+    pricing_snapshot_version, agent_markup,
     currency, hold_id,
     idempotency_key, request_hash, manifest_hash, retry_count, session_id, output_expires_at
 ) VALUES (
@@ -758,9 +758,9 @@ INSERT INTO batch_image_jobs (
     $19, $20, $21,
     $22, $23, $24,
     $25, $26, $27, $28,
-    $29,
-    $30, $31,
-    $32, $33, $34, $35, $36, $37
+    $29, $30,
+    $31, $32,
+    $33, $34, $35, $36, $37, $38
 )
 RETURNING `+batchImageJobColumns,
 		params.BatchID, params.UserID, params.APIKeyID, params.AccountID, params.Provider, params.Model, params.TaskName, params.ParentBatchID, params.Status,
@@ -769,7 +769,7 @@ RETURNING `+batchImageJobColumns,
 		params.EstimatedCost, params.HoldAmount, params.ActualCost,
 		params.BaseUnitPrice, params.GroupRateMultiplier, params.AccountRateMultiplier,
 		params.BatchDiscountMultiplier, params.HoldMultiplier, params.BillableUnitPrice, params.HoldUnitPrice,
-		params.PricingSnapshotVersion,
+		params.PricingSnapshotVersion, params.AgentMarkup,
 		params.Currency, params.HoldID,
 		params.IdempotencyKey, params.RequestHash, params.ManifestHash, params.RetryCount, params.SessionID, params.OutputExpiresAt,
 	))
@@ -822,7 +822,7 @@ item_count, success_count, fail_count, cancelled_count,
 estimated_cost, hold_amount, actual_cost,
 base_unit_price, group_rate_multiplier, account_rate_multiplier,
 batch_discount_multiplier, hold_multiplier, billable_unit_price, hold_unit_price,
-pricing_snapshot_version,
+pricing_snapshot_version, agent_markup,
 currency, hold_id,
 idempotency_key, request_hash, manifest_hash,
 retry_count, version, session_id, output_expires_at, input_deleted_at, output_deleted_at, downloaded_at, user_deleted_at,
@@ -850,7 +850,7 @@ func scanBatchImageJob(row rowScanner) (*service.BatchImageJob, error) {
 		&job.EstimatedCost, &holdAmount, &actualCost,
 		&job.BaseUnitPrice, &job.GroupRateMultiplier, &job.AccountRateMultiplier,
 		&job.BatchDiscountMultiplier, &job.HoldMultiplier, &job.BillableUnitPrice, &job.HoldUnitPrice,
-		&job.PricingSnapshotVersion,
+		&job.PricingSnapshotVersion, &job.AgentMarkup,
 		&job.Currency, &holdID,
 		&idempotencyKey, &requestHash, &manifestHash,
 		&job.RetryCount, &job.Version, &sessionID, &outputExpiresAt, &inputDeletedAt, &outputDeletedAt, &downloadedAt, &userDeletedAt,

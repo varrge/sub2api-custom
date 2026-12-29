@@ -274,6 +274,30 @@ func TestSecurityHeaders(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
+	t.Run("frame_src_origins_depend_on_request_and_skip_api_routes", func(t *testing.T) {
+		calls := 0
+		middleware := SecurityHeaders(config.CSPConfig{Enabled: true, Policy: "frame-src 'self'"}, func(req *http.Request) []string {
+			calls++
+			if req.Host == "shop.example.com" {
+				return nil
+			}
+			return []string{"https://pay.example.com"}
+		})
+		policy := func(target string) string {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, target, nil)
+			middleware(c)
+			return w.Header().Get("Content-Security-Policy")
+		}
+
+		assert.Contains(t, policy("https://main.example.com/"), "https://pay.example.com")
+		assert.NotContains(t, policy("https://shop.example.com/"), "https://pay.example.com")
+		assert.Equal(t, 2, calls)
+		assert.Empty(t, policy("https://main.example.com/v1/models"))
+		assert.Equal(t, 2, calls, "转发请求不应触发查询")
+	})
+
 	t.Run("nonce_unique_per_request", func(t *testing.T) {
 		cfg := config.CSPConfig{
 			Enabled: true,

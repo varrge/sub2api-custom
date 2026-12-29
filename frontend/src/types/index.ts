@@ -95,6 +95,7 @@ export interface User {
   balance_notify_threshold: number | null
   balance_notify_extra_emails: NotifyEmailEntry[]
   subscriptions?: UserSubscription[] // User's active subscriptions
+  is_agent?: boolean // 是否开通过二级代理，仅 /auth/me 返回
   last_active_at?: string | null
   created_at: string
   updated_at: string

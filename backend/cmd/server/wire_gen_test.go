@@ -72,6 +72,7 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		subscriptionExpirySvc,
 		&service.UsageCleanupService{},
 		idempotencyCleanupSvc,
+		nil, // agentSettlement
 		&service.BatchImageCleanupService{},
 		nil, // batchImageWorker
 		pricingSvc,

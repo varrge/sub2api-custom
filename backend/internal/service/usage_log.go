@@ -172,6 +172,9 @@ type UsageLog struct {
 	AccountRateMultiplier *float64
 	// AccountStatsCost 账号统计定价预计算费用（nil = 使用默认公式 total_cost × account_rate_multiplier）
 	AccountStatsCost *float64
+	// AgentMarkup 已叠加进 ActualCost 和 RateMultiplier 的代理售价倍率（nil 表示没有叠加）。
+	// 只写不读：代理账本直接用 SQL 汇总，不要返回给客户。
+	AgentMarkup *float64
 
 	BillingType        int8
 	RequestType        RequestType

@@ -132,7 +132,9 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 	var allowedGroups map[int64]struct{}
 	var restrictPublicGroups bool
 	var userRates map[int64]float64
+	var markups service.AgentMarkups
 	if authed {
+		markups = h.apiKeyService.AgentMarkups(c.Request.Context(), subject.UserID)
 		allowedGroups, restrictPublicGroups, err = h.apiKeyService.GetUserGroupVisibility(c.Request.Context(), subject.UserID)
 		if err != nil {
 			// 可见性数据拿不到时不能静默降级成匿名视图（会错漏专属分组），直接报错。
@@ -145,13 +147,18 @@ func (h *ModelPlazaHandler) Get(c *gin.Context) {
 			slog.Warn("model_plaza_user_rates_failed", "error", err, "user_id", subject.UserID)
 			userRates = nil
 		}
+	} else {
+		markups = h.apiKeyService.AgentMarkupsForHost(c.Request.Context(), c.Request.Host)
 	}
 
 	visible := filterPlazaVisibleGroups(groups, allowedGroups, restrictPublicGroups)
 
 	out := make([]modelPlazaGroup, 0, len(visible))
 	for i := range visible {
-		out = append(out, toModelPlazaGroupDTO(&visible[i], userRates))
+		group := toModelPlazaGroupDTO(&visible[i], userRates)
+		group.RateMultiplier = markups.PriceRate(group.RateMultiplier, group.ID, group.SubscriptionType)
+		group.ImageRateMultiplier = markups.PriceRate(group.ImageRateMultiplier, group.ID, group.SubscriptionType)
+		out = append(out, group)
 	}
 	response.Success(c, modelPlazaResponse{
 		Description: rt.Description,

@@ -128,6 +128,9 @@ func RegisterAdminRoutes(
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
 
+		// 二级代理
+		registerAgentRoutes(admin, h)
+
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
 	}
@@ -820,6 +823,25 @@ func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 			users.PUT("/:user_id", h.Admin.Affiliate.UpdateUserSettings)
 			users.DELETE("/:user_id", h.Admin.Affiliate.ClearUserSettings)
 		}
+	}
+}
+
+// registerAgentRoutes 注册二级代理的管理端路由
+func registerAgentRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	agents := admin.Group("/agents")
+	{
+		agents.GET("", h.Admin.Agent.List)
+		agents.POST("", h.Admin.Agent.Create)
+		agents.GET("/domain-target", h.Admin.Agent.GetDomainTarget)
+		agents.PUT("/domain-target", h.Admin.Agent.SetDomainTarget)
+		agents.GET("/brand-reviews", h.Admin.Agent.ListBrandReviews)
+		agents.POST("/brand-reviews/:id/approve", h.Admin.Agent.ApproveBrand)
+		agents.POST("/brand-reviews/:id/reject", h.Admin.Agent.RejectBrand)
+		agents.PATCH("/:user_id", h.Admin.Agent.Update)
+		agents.PUT("/:user_id/cost-rate", h.Admin.Agent.SetCostRate)
+		agents.GET("/:user_id/groups", h.Admin.Agent.ListGroups)
+		agents.GET("/:user_id/ledger", h.Admin.Agent.ListLedger)
+		agents.POST("/:user_id/ledger", h.Admin.Agent.AddLedgerEntry)
 	}
 }
 

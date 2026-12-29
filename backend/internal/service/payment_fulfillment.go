@@ -625,6 +625,14 @@ func (s *PaymentService) applyAffiliateRebateForOrder(ctx context.Context, o *db
 	if s.affiliateService == nil {
 		return nil
 	}
+	// 代理的收益是客户用量和套餐的差价，再返利会对同一笔钱付两次。
+	invitedByAgent, err := s.affiliateService.IsInvitedByAgent(ctx, o.UserID)
+	if err != nil {
+		return fmt.Errorf("check agent inviter: %w", err)
+	}
+	if invitedByAgent {
+		return nil
+	}
 
 	tx, err := s.entClient.Tx(ctx)
 	if err != nil {

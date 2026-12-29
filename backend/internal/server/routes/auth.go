@@ -30,6 +30,11 @@ func RegisterAuthRoutes(
 	auth.Use(servermiddleware.BackendModeAuthGuard(settingService))
 	// 认证事件（登录/注册/2FA/token 刷新失败）入审计
 	auth.Use(gin.HandlerFunc(auditLog))
+	// 记录注册时访问的域名，从代理域名注册的用户归到该代理
+	auth.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(service.WithSignupDomain(c.Request.Context(), c.Request.Host))
+		c.Next()
+	})
 	{
 		// 注册/登录/2FA/验证码发送均属于高风险入口，增加服务端兜底限流（Redis 故障时 fail-close）
 		auth.POST("/register", rateLimiter.LimitWithOptions("auth-register", 5, time.Minute, middleware.RateLimitOptions{

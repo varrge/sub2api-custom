@@ -57,8 +57,13 @@ func (h *GatewayHandler) KeyBillingInfo(c *gin.Context) {
 		return
 	}
 
+	markups := h.apiKeyService.AgentMarkups(c.Request.Context(), apiKey.UserID)
+	resolvedRate = markups.PriceRate(resolvedRate, *apiKey.GroupID, apiKey.Group.SubscriptionType)
+	pricedKey := *apiKey
+	pricedKey.Group = markups.PriceGroup(apiKey.Group)
+
 	c.Header("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, buildKeyBillingInfo(apiKey, resolvedRate, timezone.Now()))
+	c.JSON(http.StatusOK, buildKeyBillingInfo(&pricedKey, resolvedRate, timezone.Now()))
 }
 
 func (h *GatewayHandler) resolveKeyBillingRate(c *gin.Context, apiKey *service.APIKey) (float64, bool) {

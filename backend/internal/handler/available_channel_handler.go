@@ -140,6 +140,7 @@ func (h *AvailableChannelHandler) List(c *gin.Context) {
 	for i := range userGroups {
 		allowedGroupIDs[userGroups[i].ID] = struct{}{}
 	}
+	markups := h.apiKeyService.AgentMarkups(c.Request.Context(), subject.UserID)
 
 	channels, err := h.channelService.ListAvailable(c.Request.Context())
 	if err != nil {
@@ -155,6 +156,10 @@ func (h *AvailableChannelHandler) List(c *gin.Context) {
 		visibleGroups := filterUserVisibleGroups(ch.Groups, allowedGroupIDs)
 		if len(visibleGroups) == 0 {
 			continue
+		}
+		for i := range visibleGroups {
+			g := &visibleGroups[i]
+			g.RateMultiplier = markups.PriceRate(g.RateMultiplier, g.ID, g.SubscriptionType)
 		}
 		sections := buildPlatformSections(ch, visibleGroups)
 		if len(sections) == 0 {
